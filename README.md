@@ -1,8 +1,44 @@
-# Hardware Agent Forge · v0.4
+# ESP32-Agent · Hardware Agent Forge
 
-面向个人硬件研发的工作流 + Agent 大骨架：在同一个项目中组织**需求、硬件、固件、上位机、联调和审查**。默认 ESP32 示例，可替换为 STM32、RP2040、Linux 设备或其他平台。
+**面向个人硬件开发者的本地研发工作台。** 从一段需求开始，逐步确认传感器、ESP32 裸芯片和引脚，再整理外围电路、BOM、固件草稿与上位机协议。每一步保留可回看的输入、输出和人工审核记录。
 
-这是能运行的基础工程：本地工作台、模型适配、角色路由、工具执行、审核续跑、记录与产物均已实现。具体 EDA 操作、真实固件构建/烧录和仪器接入留在适配层扩展。示例不代表已完成一块可生产的电路板。
+[快速开始](#立即运行) · [可复现案例](#可复现案例) · [工作台指南](docs/workbench.md) · [传感器设计](docs/esp32-sensor-workflow.md) · [架构说明](docs/architecture.md) · [集成计划](docs/integrations.md) · [提交历史](https://github.com/Leoxsir/ESP32-Agent/commits/main/)
+
+![白色三栏工作台，左侧为项目，中间为对话和终端，右侧为功能仿真和固件编辑器](docs/workbench-white-preview.jpg)
+
+## 从哪里开始
+
+| 使用场景 | 入口 | 可以检查的结果 |
+| --- | --- | --- |
+| 第一次体验 | 选择 Mock 与 `full-stack`，在对话中输入 `/run 设计环境采集节点` | 两次人工确认后查看八个阶段和离线协议结果 |
+| 已有数据手册 | 配置模型，登记资料来源，输入 `/design 设计一个温湿度采集节点，使用 I²C 并预留调试接口` | 分三次确认外设、引脚和完整连接表。缺少证据时先补资料并修订 |
+| 对比固件节拍 | 打开 [默认工程](projects/demo/firmware/main/main.c) 和 [环境采集工程](projects/p_20261102_164521_328f11/firmware/main/main.c) | 示例循环延时分别为 1000 ms 和 500 ms，遥测内容为运行时间 |
+| 验证上位机 | 运行 [协议检查](projects/demo/host/check_contract.py) 与 [离线回放](projects/demo/host/monitor.py) | 查看帧类型、序号、时间戳和异常输入处理 |
+
+**当前设计边界**　硬件流程止于允许进入原理图设计。嘉立创 EDA CLI、实际网表回读、ERC/DRC、编译烧录与实物测量尚未接入。示例工程中的 [硬件规格](projects/demo/hardware/design_spec.json) 保留待定字段，不能据此投板。
+
+## 目标与验收
+
+| 目标 | 验收方法 | 当前证据 |
+| --- | --- | --- |
+| 审核后继续执行 | 未确认时保持暂停，拒绝后停止 | [工作流测试](tests/test_workflow.py) |
+| 设计修订可追踪 | 回退引脚阶段后，旧引脚文档标记失效，历史产物保留 | [工作区测试](tests/test_workspace.py) |
+| 设计资料有依据 | 检查文件摘要、C 编号、引脚表与网络端点 | [结构校验](forge/design_validation.py)，仍需人工复核 |
+| 多模型适配 | 检查三类协议的请求与响应 | [模拟响应测试](tests/test_providers.py)，真实供应商待验证 |
+| 从设计到 EDA 工程 | 将批准的连接表与 EDA 导出网表逐端点比对 | 待实现 |
+
+审核时要特别核对外设信号是否接到实际器件、多个相同器件是否各有独立位号，以及完整 MPN 与 C 编号是否对应同一商品条目。当前结构校验可能漏掉这些错误。大型资料的来源索引超过 64 KB 时，文件工具也可能无法直接读取。使用聊天命令切换运行前请核对项目与运行 ID。
+
+## 可复现案例
+
+在仓库根目录运行下面的命令。仅需 Python 3.9+，无需模型密钥、开发板或 EDA 客户端。前三项各应运行一个测试并显示 `OK`，测试使用临时工作区和合成数据。
+
+| 案例 | 命令 | 预期行为 |
+| --- | --- | --- |
+| 三次设计确认 | `python3 -m unittest discover -s tests -p test_sensor_design.py -k three_gates` | 逐次暂停，最终状态为 completed，未写入原理图 |
+| 上游修订 | `python3 -m unittest discover -s tests -p test_workspace.py -k second_pin` | 第二次确认生成引脚说明，回退后旧说明失效 |
+| 协议异常 | `python3 -m unittest discover -s tests -p test_workflow.py -k failed_protocol` | 故意损坏的协议样例被拒绝，下游阶段停止 |
+| 离线帧检查 | `python3 projects/demo/host/check_contract.py` | 处理 3 帧和 5 个反例，输出 passed=true、hardware_verified=false |
 
 ## 白色三栏工作台
 
@@ -14,7 +50,7 @@
 
 新增 `esp32-sensor-design`：**对话提取需求/传感器 → 用户确认 → ESP32 裸芯片选型/引脚 → 用户确认 → 详细外围电路/全部元件嘉立创编号/逐脚连接表 → 绘图前最终确认**。
 
-终端输入 `/design 需求`，或工作台选择“ESP32 裸芯片 · 传感器到外围电路（三次审核）”。支持修改意见、回退阶段、下游审核失效和版本存档。资料/引脚/C 编号缺失时阻止确认；当前应用需要导入资料，尚未接联网检索。详见 [Skill 流程说明](docs/esp32-sensor-workflow.md) 与 [Skill 原文](skills/esp32-sensor-design/SKILL.md)。
+终端输入 `/design 需求`，或工作台选择“ESP32 裸芯片 · 传感器到外围电路（三次审核）”后发送 `/run 需求`。支持修改意见、回退阶段、下游审核失效和版本存档。资料/引脚/C 编号缺失时阻止确认；当前应用需要导入资料，尚未接联网检索。详见 [Skill 流程说明](docs/esp32-sensor-workflow.md) 与 [Skill 原文](skills/esp32-sensor-design/SKILL.md)。
 
 ## 三种发行入口
 
