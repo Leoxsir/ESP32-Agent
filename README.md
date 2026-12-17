@@ -190,3 +190,13 @@ python3 projects/demo/host/monitor.py
 ## 官方接口依据
 
 协议适配参考 [OpenAI Responses](https://developers.openai.com/api/reference/python/resources/responses/methods/create)、[Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create)、[DeepSeek API](https://api-docs.deepseek.com/)、[Gemini OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai)、[千问地域地址](https://help.aliyun.com/en/model-studio/base-url)、[Ollama OpenAI compatibility](https://github.com/ollama/ollama/blob/main/docs/api/openai-compatibility.mdx)。模型 ID、地域、额度与专有能力须以账户和官方文档为准，骨架不固定“最新模型”。
+
+## 开发记录与同步
+
+本仓库从现有 0.4.0 工程首次纳入 Git 时开始记录，早期本地开发没有可追溯的 Git 历史。每项完成的变更按实际内容提交，首页记录用户可观察的变化。完整差异见 [main 提交历史](https://github.com/Leoxsir/ESP32-Agent/commits/main/)。
+
+同步约定见 [AGENTS.md](AGENTS.md)。本机 Codex 负责检查文档、验证和推送，克隆仓库不会自动启用后台同步。运行数据、导入资料与打包结果留在本机。遇到远端分叉、验证失败或凭据不可用时暂停推送，保留本地改动。
+
+### 近期更新
+
+- **2026-12-17**　导入工作流、桌面工作台、ESP32 设计技能、默认工程和环境采集示例。补充验收表及四个离线案例。从 Git 快照运行 42 项测试，全部通过。尚未进行真实模型或硬件验证。
