@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hardware-agent-forge"
+version = "0.4.0"
+description = "Local hardware, firmware and host debugging agent workflow skeleton"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+serial = ["pyserial>=3.5,<4"]
+
+desktop = ["pywebview>=5,<7", "keyring>=24,<26", "pyserial>=3.5,<4", "certifi>=2024.2.2", "pypdf>=5,<7"]
+build = ["pyinstaller>=6.10,<7"]
+
+[project.scripts]
+forge = "forge.__main__:main"
+
+[tool.setuptools]
+packages = ["forge"]

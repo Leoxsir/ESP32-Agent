@@ -1,0 +1,4 @@
+interface:
+  display_name: "ESP32 传感器硬件设计"
+  short_description: "按三次审核完成需求、传感器、ESP32 裸芯片引脚及详细外围电路"
+  default_prompt: "使用 $esp32-sensor-design 根据对话整理需求和传感器方案，审核后选 ESP32 裸芯片并分配引脚，最终在绘图前审核完整电路与嘉立创 BOM。"

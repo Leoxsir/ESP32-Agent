@@ -1,0 +1,3 @@
+{"version":1,"type":"hello","seq":0,"timestamp_ms":0,"payload":{"device":"esp32-demo","simulated":true}}
+{"version":1,"type":"telemetry","seq":1,"timestamp_ms":1000,"payload":{"uptime_ms":1000,"simulated":true}}
+{"version":1,"type":"telemetry","seq":2,"timestamp_ms":2000,"payload":{"uptime_ms":2000,"simulated":true}}

@@ -1,0 +1,8 @@
+# The system/Xcode Python 3.9 must use PyObjC 11; PyObjC 12 requires newer Python.
+pyobjc-core<12
+pyobjc-framework-Cocoa<12
+pyobjc-framework-Quartz<12
+pyobjc-framework-WebKit<12
+pyobjc-framework-security<12
+pyobjc-framework-UniformTypeIdentifiers<12
+pyobjc-framework-FSEvents<12

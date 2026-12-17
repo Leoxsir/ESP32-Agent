@@ -1,0 +1,16 @@
+{
+  "name": "forge-device-jsonl",
+  "version": 1,
+  "transport": {"encoding": "UTF-8", "framing": "one JSON object per LF", "baud": 115200, "max_frame_bytes": 4096},
+  "required": ["version", "type", "seq", "timestamp_ms", "payload"],
+  "types": ["hello", "telemetry", "command", "ack", "error"],
+  "rules": {
+    "version": "must equal contract version",
+    "seq": "non-negative integer, sender-local; ack payload.reply_to references command seq",
+    "timestamp_ms": "non-negative integer, sender monotonic milliseconds",
+    "payload": "JSON object; telemetry.uptime_ms is integer; command.op is string",
+    "reconnect": "send hello, reset sender-local sequence, host starts a new session",
+    "timeout": "host command timeout 1000ms; no automatic retry of non-idempotent commands"
+  },
+  "verification": "示例协议，不代表已完成实物验证"
+}

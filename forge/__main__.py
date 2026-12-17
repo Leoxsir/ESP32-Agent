@@ -1,0 +1,94 @@
+import argparse
+import json
+from pathlib import Path
+from .engine import Engine, public_run
+from .runtime import default_workspace, prepare_workspace, run_task_script
+from .settings import hydrate_credentials
+
+
+def main():
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == "--task-script":
+        run_task_script(sys.argv[2:])
+        return
+    parser = argparse.ArgumentParser(description="Hardware Agent Forge 本地研发工作流")
+    parser.add_argument("--root", type=Path, default=None)
+    sub = parser.add_subparsers(dest="command")
+    server = sub.add_parser("serve", help="启动本地工作台")
+    server.add_argument("--port", type=int, default=8765)
+    chat = sub.add_parser("chat", help="终端对话模式")
+    chat.add_argument("--provider", default="mock")
+    chat.add_argument("--project", default="demo")
+    sub.add_parser("desktop", help="启动独立桌面窗口")
+    config = sub.add_parser("configure", help="交互配置模型与 API Key")
+    config.add_argument("provider")
+    run = sub.add_parser("run", help="新建并执行，遇审核关卡暂停")
+    run.add_argument("goal")
+    run.add_argument("--project", default="demo")
+    run.add_argument("--provider", default="mock")
+    run.add_argument("--workflow", default="full-stack")
+    sub.add_parser("list")
+    for name in ("status", "events", "approve", "reject", "resume"):
+        sub.add_parser(name).add_argument("id")
+    revise = sub.add_parser("revise", help="修改当前设计或回退上游阶段并使下游批准失效")
+    revise.add_argument("id")
+    revise.add_argument("feedback")
+    revise.add_argument("--step")
+    revise.add_argument("--provider")
+    args = parser.parse_args()
+    args.root = prepare_workspace(args.root or default_workspace())
+    hydrate_credentials(args.root)
+    if args.command in (None, "chat"):
+        from .chat import terminal_chat
+        terminal_chat(args.root, getattr(args, "provider", "mock"), getattr(args, "project", "demo"))
+        return
+    if args.command == "desktop":
+        from .desktop import launch
+        launch(args.root)
+        return
+    if args.command == "configure":
+        from getpass import getpass
+        from .settings import update_provider
+        model = input("账户可用的模型 ID: ").strip()
+        address = input("API base_url（留空保留）: ").strip()
+        key = getpass("API Key（留空保留；默认仅当前进程）: ")
+        remember = input("保存到系统凭据库？[y/N]: ").lower() == "y"
+        update_provider(args.root, args.provider, model, address or None, key or None, remember)
+        print("模型配置已保存。")
+        if key and not remember:
+            print("API Key 仅在本次终端对话有效；下次请用环境变量或系统凭据库。")
+            from .chat import terminal_chat
+            terminal_chat(args.root, args.provider)
+        return
+    if args.command == "serve":
+        from .server import serve
+        serve(args.root, args.port)
+        return
+    engine = Engine(args.root)
+    if args.command == "run":
+        result = engine.advance(engine.create(args.goal, args.project, args.provider, args.workflow)["id"])
+    elif args.command == "list":
+        result = [public_run(r) for r in engine.store.list()]
+    elif args.command == "events":
+        result = engine.store.events(args.id)
+    elif args.command == "approve":
+        engine.approve(args.id)
+        result = engine.advance(args.id)
+    elif args.command == "revise":
+        engine.revise(args.id, args.feedback, args.step, args.provider)
+        result = engine.advance(args.id)
+    elif args.command == "reject":
+        result = engine.reject(args.id)
+    elif args.command == "resume":
+        result = engine.advance(args.id)
+    else:
+        result = engine.store.get(args.id)
+    if isinstance(result, dict) and "steps" in result:
+        result = public_run(result)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    if isinstance(result, dict) and result.get("status") == "failed":
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

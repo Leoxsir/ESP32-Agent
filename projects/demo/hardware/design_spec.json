@@ -1,0 +1,11 @@
+{
+  "status": "draft",
+  "soc_candidate": "ESP32-S3",
+  "module_mpn": "TBD",
+  "power_input": "TBD",
+  "peak_current_budget": "TBD",
+  "debug_transport": "console UART or USB; TBD based on actual board",
+  "pin_matrix": [],
+  "datasheet_sources": [],
+  "gates": {"datasheet_review": "pending", "erc": "not_run", "drc": "not_run", "hardware_test": "not_run"}
+}

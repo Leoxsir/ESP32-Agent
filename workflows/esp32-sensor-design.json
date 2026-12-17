@@ -1,0 +1,70 @@
+{
+  "name": "ESP32 裸芯片 · 传感器到外围电路（三次审核）",
+  "skill": "esp32-sensor-design",
+  "completion_boundary": "approved_for_schematic_only",
+  "steps": [
+    {
+      "id": "sensors",
+      "kind": "agent",
+      "role": "hardware",
+      "title": "功能需求与传感器方案",
+      "design_phase": "sensors",
+      "max_tokens": 7000,
+      "skill_refs": [
+        "references/deliverables.md",
+        "references/design-checks.md"
+      ],
+      "goal": "从全部对话提取功能与验收条件，判断传感器及其他外设，提出接口、电平、信号与来源；不提前选择 MCU。交付 phase=sensors，停止等第一次审核。",
+      "max_rounds": 12,
+      "context_limit": 200000
+    },
+    {
+      "id": "sensors_review",
+      "kind": "gate",
+      "title": "第一次确认：功能需求与传感器",
+      "reviews": "sensors"
+    },
+    {
+      "id": "mcu_pins",
+      "kind": "agent",
+      "role": "hardware",
+      "title": "ESP32 裸芯片选型与引脚建议",
+      "design_phase": "pins",
+      "max_tokens": 12000,
+      "skill_refs": [
+        "references/deliverables.md",
+        "references/design-checks.md"
+      ],
+      "goal": "仅依据已批准方案计算共享/独占信号与基础电路 GPIO 预算，对比精确 ESP32 裸芯片型号/封装，核验约束并输出全部物理引脚及外设信号映射，停止等第二次审核。",
+      "max_rounds": 12,
+      "context_limit": 200000
+    },
+    {
+      "id": "pins_review",
+      "kind": "gate",
+      "title": "第二次确认：芯片型号与引脚分配",
+      "reviews": "mcu_pins"
+    },
+    {
+      "id": "circuit",
+      "kind": "agent",
+      "role": "hardware",
+      "title": "详细外围电路、完整连接表与嘉立创 BOM",
+      "design_phase": "circuit",
+      "max_tokens": 24000,
+      "skill_refs": [
+        "references/deliverables.md",
+        "references/design-checks.md"
+      ],
+      "goal": "设计精确裸芯片完整基础电路及所有外设。交付每个实际元件（包括所有 R/C）的 MPN、值、额定、封装、已核实嘉立创 C 编号和来源；逐物理脚网表与完整端点连接；缺资料列 blocking_items，不得猜填。不得绘制或写入 EDA。",
+      "max_rounds": 20,
+      "context_limit": 240000
+    },
+    {
+      "id": "schematic_review",
+      "kind": "gate",
+      "title": "最终确认：完整电路方案，准备进入原理图设计",
+      "reviews": "circuit"
+    }
+  ]
+}

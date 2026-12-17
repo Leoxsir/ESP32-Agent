@@ -1,0 +1,41 @@
+# 交付结构与审核规则
+
+Forge 阶段输出采用 JSON `deliverable`，自动归档到运行产物。可在 `report_markdown` 提供详尽中文说明和表格，JSON 保留可校验数据。不要把字段名示意当成真实器件资料。
+
+## 公共字段
+
+- `phase`：`sensors` / `pins` / `circuit`。
+- `report_markdown`：面向用户的完整报告；不得只指向一个不可读的 JSON。
+- `blocking_items`：未解决的关键项数组；有内容就不能批准。
+- `sources`：数组，每项 `id, kind, url, title, locator, path, sha256, retrieved_at`。kind 为 `manufacturer`（芯片/传感器/基础电路官方资料）或 `lcsc`（当前嘉立创目录）。path 是项目 `sources/` 内已导入文件的相对路径（不接受模型自己写入 artifacts 的内容作为外部证据），sha256 是该文件实际 SHA-256；locator 给出页码/表格/条目或摘录位置。项目文件工具仅支持文本时，应同时准备可读摘录与原始资料的对应关系，不声称模型已看过无法读取的 PDF。
+- `simulated`：真实方案为 false；Mock/测试 fixture 为 true，不能获实物设计批准。
+
+来源文件与 URL 是审查线索，hash 只证明文件未变，结构校验无法证明该文件真实或型号对应正确。必须人工/工具核验官方来源与报告陈述的一致性。
+
+## A：`phase=sensors`
+
+- `requirements`：非空数组，`id, description, acceptance`。
+- `sensors` 和 `other_peripherals`：数组。每项 `id, function_ids, category, mpn, quantity, interface, voltage, signals, source_ids`。每条记录为独立器件实例，quantity=1；多只相同器件分配独立 ID，避免遗漏专用信号。signals 是对象数组，每项 `name, direction, sharing`，共享线 sharing 使用相同总线信号标识，独占片选/中断为 null；相同型号多个实例使用不同外设 ID。没有传感器时 sensors 可为空，报告解释原因；功能关联指向 requirements ID。
+- `allow_module` 默认 false；仅用户明确要求允许模组时设置 true。
+- `allow_module` 默认 false，仅用户明确允许模组时为 true。
+- 备选、预算、环境与待用户补充条件写在报告与 blocking_items，不强行选定 MCU。
+
+## B：`phase=pins`
+
+- `candidates`：至少两个可比较的候选，或在 `single_candidate_reason` 中解释只剩一个合格候选；每项完整 `mpn, package, decision, reason, source_ids`。
+- `mcu`：`ref, mpn, package, bare_chip, package_pin_count, source_ids`；bare_chip 默认 true。若为 false，只有需求中明确记录用户允许模组才能例外。
+- `pin_budget`：`required_gpio`、`available_gpio`、`reserved_gpio` 非负整数，`explanation` 说明共享总线/专线与基础电路排除后的计数依据。
+- `pins`：所选封装所有物理脚的数组，`package_pin, pin_name, function, net, source_ids`，可附 gpio/限制；NC 用 net=null 且 function 解释。电源/地/EP 等也必须出现，不能只有已用 GPIO。
+- `peripheral_links`：`peripheral_id, signal, package_pin, net`；覆盖 A 中每个传感器/外设的每条 signals，指向上述实际物理脚。信号不能共用的情况在报告解释，不能用总线共享掩盖冲突。
+
+## C：`phase=circuit`
+
+- `mcu_mpn`：必须与 B 已批准型号相同。
+- `design_blocks`：非空数组，每项 `name, status, rationale, source_ids`。status 为 `required` 或 `not_applicable`，覆盖供电、启动/复位、时钟、存储器、RF、调试、传感器、接口/保护；报告给出设计计算与选值。
+- `bom`：每一实际位号一行，`ref, mpn, value, ratings, footprint, lcsc, source_ids`。包括每一个 R/C/L、连接器/测试点及实际装配元件。ratings 为用途所需额定值对象。C 编号格式 `C` 加数字，必须匹配来源条目。应用校验要求所引用的 lcsc 可读快照同时出现该 C 编号和完整 MPN，仍需人工核对定位及数值/封装/额定是否对应。默认只列装配元件，DNP 另列。
+- `peripheral_components`：`peripheral_id, ref` 数组，将 A 中每个独立外设实例映射到 BOM 的实际位号，MPN 必须一致；不能遗漏/静默替换已确认的传感器。
+- `components`：每项 `ref, pin_count, pins, source_ids`；pins 列出该元件所有实际物理脚，`number, name, net`，NC 用 net=null。与 BOM 位号一一对应，包括 U1 每个 pad 和 EP。
+- `nets`：每项 `name, endpoints`，endpoints 为 `{ref, pin}` 数组；与 components.pins 中每个非 NC 脚严格双向对应。单端网络说明在 `single_endpoint_reason`（如仅保留测试节点）；无说明的悬空网络不能批准。
+- `intentional_changes`：如需更改 B 的引脚或芯片，不能在此偷偷改动；回退 B 重做审核，而不是靠此字段获得豁免。
+
+所有表必须使用核实后的实际型号、脚号和 C 编号。缺项留 blocking_items，先让用户看到缺口、补资料/改方案，再重新生成。三次审核分别覆盖 A、B、C 的版本；不是一次“一路继续”的总授权。

@@ -1,0 +1,13 @@
+{
+  "name": "硬件 × 固件 × 上位机 · 端到端研发",
+  "steps": [
+    {"id": "requirements", "kind": "agent", "role": "architect", "title": "需求拆解与系统架构", "goal": "统一需求、接口、预算和验收标准"},
+    {"id": "hardware", "kind": "agent", "role": "hardware", "title": "硬件方案与约束审查", "goal": "给出可审查的硬件设计草稿和待验证项"},
+    {"id": "design_review", "kind": "gate", "title": "人工审核需求、硬件方案与通信协议"},
+    {"id": "firmware", "kind": "agent", "role": "firmware", "title": "固件架构与驱动草稿", "goal": "生成模块、状态机、协议与单元验证计划"},
+    {"id": "host", "kind": "agent", "role": "host", "title": "上位机架构与调试方案", "goal": "生成传输、编解码、设备模型和界面方案"},
+    {"id": "protocol", "kind": "check", "title": "审核并运行离线协议检查", "task": "protocol_check"},
+    {"id": "integration", "kind": "agent", "role": "integration", "title": "联调分析与证据归档", "goal": "读取 fixtures/serial.jsonl，回放协议，明确模拟与实物证据边界"},
+    {"id": "review", "kind": "agent", "role": "reviewer", "title": "交叉审查与交付报告", "goal": "检查上游产物、缺失证据和下一轮任务"}
+  ]
+}

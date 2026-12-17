@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="forge-token" content="{{FORGE_TOKEN}}"><title>Forge · 研发工作台</title>
+<link rel="stylesheet" href="/style.css"><script src="/simulation.js" defer></script><script src="/app.js" defer></script>
+</head>
+<body>
+<div class="workspace">
+<aside class="sidebar">
+  <a href="/" class="brand"><span class="brand-mark">F</span><span>Forge <small>硬件研发</small></span></a>
+  <button id="new-project" class="nav-action"><span>＋</span>新建项目</button>
+  <button id="new-chat" class="nav-action"><span>▧</span>新建对话 <kbd>⌘ N</kbd></button>
+  <div class="sidebar-caption">项目 <button id="refresh-projects" title="刷新项目" class="icon-button">↻</button></div>
+  <nav id="project-list" aria-label="项目列表"></nav>
+  <div class="sidebar-bottom"><button id="files-open" class="nav-action"><span>▤</span>项目资料与输出</button><button id="settings-open" class="nav-action"><span>⚙</span>模型与 API 设置</button><div class="local-state"><i></i>本地工作区 <span>v0.4</span></div></div>
+</aside>
+<main class="center">
+  <header class="conversation-header"><div class="breadcrumb"><span id="project-title">工作区</span><span class="separator">/</span><strong id="conversation-title">新对话</strong></div><button id="open-folder" class="icon-button" title="打开当前对话文件夹">▱</button></header>
+  <div id="error" role="alert" hidden></div>
+  <section id="conversation-scroll" class="conversation-scroll" aria-label="对话与运行过程">
+    <div id="welcome" class="welcome"><div class="welcome-icon">⌘</div><h1>从想法，到软硬件联调。</h1><p>描述你的设备。我们一起确认传感器、芯片、引脚与电路。</p><div class="suggestions"><button data-prompt="我想做一台环境温湿度采集设备，使用 ESP32 裸芯片，通过串口连接上位机。请先和我确认功能及传感器方案。">设计一个传感器设备 <span>↗</span></button><button data-prompt="请帮我整理 ESP32 固件与上位机通信协议，以及联调测试计划。">规划固件与上位机 <span>↗</span></button><button data-prompt="我会上传数据手册与串口日志，请帮我定位接口或通信异常。">分析资料与调试日志 <span>↗</span></button></div></div>
+    <div id="timeline"></div>
+  </section>
+  <section class="composer-area">
+    <div id="attachments" class="attachments"></div>
+    <div class="composer">
+      <textarea id="chat-input" aria-label="对话消息" rows="2" placeholder="描述你的需求，或输入 /design 开始三次审核…"></textarea>
+      <div class="composer-toolbar"><div class="composer-tools"><button id="upload-open" class="icon-button" title="上传资料">＋</button><select id="provider" aria-label="模型"></select><select id="workflow" aria-label="工作流"></select></div><button id="chat-send" class="send-button" aria-label="发送消息">↑</button></div>
+    </div>
+    <div class="composer-meta"><span id="activity-label">对话与产物自动保存在本机</span><span>Ctrl / ⌘ ↵ 发送</span></div>
+  </section>
+  <section class="terminal-panel" aria-label="终端与串口">
+    <header class="terminal-header"><div class="tabs"><button class="tab active" id="terminal-tab">终端</button><button class="tab" id="serial-tab">串口监视器</button></div><div class="terminal-actions"><span id="terminal-cwd" title="命令在当前项目目录执行"></span><button id="terminal-stop" class="icon-button" title="停止命令" hidden>■</button><button id="terminal-clear" class="icon-button" title="清空视图">⌫</button><button id="terminal-toggle" class="icon-button" title="折叠终端">⌄</button></div></header>
+    <div id="terminal-body"><div id="serial-toolbar" class="serial-toolbar" hidden><select id="serial-port" aria-label="COM 端口"><option value="SIM0">SIM0 · 模拟串口</option></select><select id="serial-baud" aria-label="波特率"><option>115200</option><option>9600</option><option>230400</option><option>460800</option></select><button id="serial-refresh" class="icon-button" title="刷新 COM 端口">↻</button><button id="serial-connect" class="small-button" title="打开实物串口可能触发设备复位">连接</button><span id="serial-note">未连接</span></div><pre id="terminal-output" class="terminal-output">终端就绪。输入命令后按 Enter 执行。
+</pre><div class="terminal-input-row"><span id="terminal-prompt">❯</span><input id="terminal-input" aria-label="终端命令" placeholder="在项目目录运行命令…" autocomplete="off"><button id="terminal-run" class="icon-button" title="执行">↵</button></div></div>
+  </section>
+</main>
+<aside class="right-panels">
+  <section class="simulation-panel">
+    <header class="pane-header"><div><span class="pane-icon">◈</span>电路仿真<span class="tag">功能级</span></div><div><button id="pin-doc" class="icon-button" title="查看已确认的 ESP32 引脚说明">▤</button><button id="sim-save" class="icon-button" title="保存模拟记录">↧</button><button id="sim-run" class="small-button">▶ 运行</button></div></header>
+    <div class="sim-meta"><span id="sim-chip">ESP32 逻辑模型</span><span id="sim-source">演示连接 · 尚无已确认引脚</span></div>
+    <div class="simulation-stage"><svg id="circuit" viewBox="0 0 500 228" role="img" aria-label="动态电路功能模拟"></svg></div>
+    <div class="simulation-controls"><label>输入值 <input id="sim-input" type="range" min="0" max="100" value="28"><output id="sim-value">28</output></label><button id="sim-button" class="small-button">按键：松开</button><label>模式 <select id="sim-mode"><option value="blink">GPIO 闪烁</option><option value="threshold">阈值控制</option><option value="button">按键控制</option></select></label><label>节拍 <select id="sim-period"><option value="1000">1000 ms</option><option value="500">500 ms</option><option value="200">200 ms</option></select></label></div>
+    <div class="waveform"><span>GPIO / ADC</span><canvas id="waveform" aria-label="实时 GPIO 与 ADC 波形"></canvas><span id="sim-time">0.0 s</span></div>
+    <div class="sim-footnote" id="sim-note">功能模型在本页运行；不执行任意 ESP32 C/C++ 固件。</div>
+  </section>
+  <section class="code-panel">
+    <header class="pane-header"><div><span class="pane-icon">⌘</span>固件代码</div><div><button id="code-ai-open" class="small-button">✧ AI 修改</button><button id="code-save" class="small-button primary">保存</button></div></header>
+    <div class="code-toolbar"><select id="code-path" aria-label="固件文件"></select><span id="code-state">已保存</span><button id="code-reload" class="icon-button" title="重新读取磁盘代码（保留未保存草稿）">↻</button></div>
+    <div class="code-editor"><pre id="line-numbers" aria-hidden="true">1</pre><textarea id="code-editor" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="固件代码编辑器"></textarea></div>
+    <footer class="code-footer"><span id="code-position">Ln 1, Col 1</span><span>UTF-8 · C/C++</span><span id="code-lines">0 行</span></footer>
+  </section>
+</aside>
+</div>
+<dialog id="project-dialog"><form id="project-form"><header><h2>新建项目</h2><button type="button" data-close="project-dialog" class="icon-button">×</button></header><p>为设备建立独立工作区，每次新对话都会创建单独文件夹。</p><label>项目名称<input id="project-name" maxlength="80" placeholder="例如：环境数据采集终端" required></label><footer><button type="button" data-close="project-dialog" class="small-button">取消</button><button type="submit" class="small-button primary">创建项目</button></footer></form></dialog>
+<dialog id="settings-dialog"><header><h2>模型与 API</h2><button data-close="settings-dialog" class="icon-button">×</button></header><div class="form-grid"><label>供应商<select id="settings-provider"></select></label><label>模型 ID<input id="settings-model" placeholder="账户可用的模型 ID"></label><label>API 地址<input id="settings-url" type="url"></label><label>API Key<input id="settings-key" type="password" autocomplete="off" placeholder="留空保留现有密钥"></label><label class="checkbox"><input id="settings-remember" type="checkbox">保存到系统凭据库</label><div id="settings-note"></div></div><footer><button id="settings-save" class="small-button primary">保存配置</button></footer></dialog>
+<dialog id="upload-dialog"><header><h2>上传资料</h2><button data-close="upload-dialog" class="icon-button">×</button></header><p>原文件保存在当前对话的 uploads 文件夹，可读内容会随对话提供给 AI。</p><label class="drop-zone">选择文件（每个最多 15MB）<input id="upload-files" type="file" multiple></label><details><summary>登记为设计依据（可选）</summary><div class="form-grid"><label>原始 HTTPS 来源<input id="upload-url" type="url" placeholder="官方数据手册或嘉立创目录地址"></label><label>来源类型<select id="upload-kind"><option value="manufacturer">制造商官方资料</option><option value="lcsc">嘉立创 / LCSC 目录</option><option value="library">符号 / 封装库</option></select></label><label>页码或条目定位<input id="upload-locator" placeholder="例如：第 12 页，引脚定义表"></label></div></details><footer><span id="upload-state"></span><button id="upload-submit" class="small-button primary">上传并归档</button></footer></dialog>
+<dialog id="files-dialog" class="wide-dialog"><header><h2>当前对话的资料与输出</h2><button data-close="files-dialog" class="icon-button">×</button></header><p id="conversation-folder" class="folder-path"></p><div class="file-filter"><button data-file-area="all" class="small-button active">全部</button><button data-file-area="uploads" class="small-button">上传资料</button><button data-file-area="ai_outputs" class="small-button">AI 输出</button><button data-file-area="outputs" class="small-button">最终输出</button></div><div id="file-list"></div></dialog>
+<dialog id="document-dialog" class="wide-dialog"><header><h2 id="document-title">文档</h2><button data-close="document-dialog" class="icon-button">×</button></header><article id="document-body" class="markdown"></article></dialog>
+<dialog id="code-ai-dialog"><header><h2>AI 修改固件</h2><button data-close="code-ai-dialog" class="icon-button">×</button></header><p>结合当前代码与已确认引脚生成可编辑草稿，点击“保存”后写入文件。</p><label>修改需求<textarea id="code-instruction" rows="5" placeholder="例如：增加串口命令处理，保留现有日志协议…"></textarea></label><footer><button id="code-ai-submit" class="small-button primary">生成代码草稿</button></footer></dialog>
+</body></html>

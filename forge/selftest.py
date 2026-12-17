@@ -1,0 +1,37 @@
+"""Executed by the packaged binary: validates resources + subprocess dispatch + engine."""
+import json
+import tempfile
+from pathlib import Path
+from .runtime import prepare_workspace
+from .engine import Engine
+
+
+def self_test():
+    with tempfile.TemporaryDirectory() as directory:
+        root = prepare_workspace(Path(directory))
+        engine = Engine(root)
+        run = engine.create("packaged app offline workflow self-test")
+        run = engine.advance(run["id"])
+        approvals = 0
+        while run["status"] == "waiting_approval" and approvals < 3:
+            engine.approve(run["id"])
+            run = engine.advance(run["id"])
+            approvals += 1
+        from .projects import Projects
+        from .chat import ChatSession
+        from .editor import Editor
+        project=Projects(root).create("Packaged workspace self-test")
+        session=ChatSession(root,project=project["id"])
+        session.send("Offline packaged workspace check")
+        code=Editor(root).read(project["id"],"firmware/main/main.c")
+        saved=Editor(root).save(project["id"],session.id,code["path"],code["code"]+"\n// packaged check\n",code["sha256"])
+        workspace_ok = saved["sha256"] != code["sha256"] and (root/"web/simulation.js").is_file()
+        passed = workspace_ok and run["status"] == "completed" and run["results"].get("protocol", {}).get("passed") is True
+        result = {"passed": passed, "status": run["status"], "steps": run["index"], "approvals": approvals, "error": run.get("error"), "workspace_and_editor": workspace_ok}
+        if getattr(__import__("sys"), "stdout", None):
+            print(json.dumps(result), flush=True)
+        import os
+        if os.environ.get("FORGE_SELF_TEST_OUTPUT"):
+            Path(os.environ["FORGE_SELF_TEST_OUTPUT"]).write_text(json.dumps(result), encoding="utf-8")
+        if not passed:
+            raise SystemExit(1)

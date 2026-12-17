@@ -1,0 +1,8 @@
+{
+  "architect": {"provider": null, "tools": ["files.read", "files.write"]},
+  "hardware": {"provider": null, "tools": ["files.read", "files.write"]},
+  "firmware": {"provider": null, "tools": ["files.read", "files.write", "tasks.run"]},
+  "host": {"provider": null, "tools": ["files.read", "files.write", "tasks.run"]},
+  "integration": {"provider": null, "tools": ["files.read", "files.write", "tasks.run", "serial.capture", "serial.replay"]},
+  "reviewer": {"provider": null, "tools": ["files.read", "serial.replay"]}
+}

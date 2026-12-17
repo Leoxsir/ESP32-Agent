@@ -1,0 +1,9 @@
+{
+  "mock": {"protocol": "mock", "model": "offline-demo"},
+  "openai": {"protocol": "responses", "base_url": "https://api.openai.com/v1", "api_key_env": "OPENAI_API_KEY", "model": "", "max_tokens": 4000},
+  "anthropic": {"protocol": "anthropic", "base_url": "https://api.anthropic.com/v1", "api_key_env": "ANTHROPIC_API_KEY", "model": "", "max_tokens": 4000},
+  "deepseek": {"protocol": "openai-compatible", "base_url": "https://api.deepseek.com/v1", "api_key_env": "DEEPSEEK_API_KEY", "model": "", "max_tokens": 4000},
+  "gemini": {"protocol": "openai-compatible", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "api_key_env": "GEMINI_API_KEY", "model": "", "max_tokens": 4000},
+  "qwen": {"protocol": "openai-compatible", "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "api_key_env": "DASHSCOPE_API_KEY", "model": "", "max_tokens": 4000},
+  "ollama": {"protocol": "openai-compatible", "base_url": "http://127.0.0.1:11434/v1", "model": "", "max_tokens": 4000}
+}

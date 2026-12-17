@@ -1,0 +1,10 @@
+{
+  "serial_ports": [],
+  "tasks": {
+    "protocol_check": {
+      "argv": ["{python}", "host/check_contract.py"],
+      "cwd": ".", "timeout": 15,
+      "scope": "离线协议与模拟日志一致性检查，不包含真实固件编译、烧录或实物测试"
+    }
+  }
+}
