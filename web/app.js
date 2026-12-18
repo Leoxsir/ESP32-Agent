@@ -156,7 +156,7 @@ function renderRun(run,feedback,revisionStage){
 }
 async function drawProject(run){
   if(state.busy||run.id!==state.run?.id||run.project!==state.project)return;
-  if(!confirm('检查版本 '+run.revision+' 的批准记录并向嘉立创库查询料号。首次执行将在半离线客户端新建本地工程，已有结果将直接显示。继续吗？'))return;
+  if(!confirm('检查版本 '+run.revision+' 的批准记录并向嘉立创库查询料号。首次执行将新建工程并运行规则检查。若连续三次核实本次写入的网名错误，最多重建 8 根本次生成的导线一次。已有结果仅显示存档。继续吗？'))return;
   clearError();setBusy(true,'正在核对器件并生成原理图，请勿关闭客户端…');
   try{
     const r=await api('/api/runs/'+run.id+'/draw',{project:run.project,revision:run.revision});
@@ -166,13 +166,22 @@ async function drawProject(run){
     const image=node('img');image.alt='嘉立创 EDA 原理图预览';image.width=760;
     const url=URL.createObjectURL(await response.blob());image.src=url;
     $('#document-dialog').addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
-    $('#document-title').textContent=r.matched?'原理图 · 网表一致，待人工核对':'原理图 · 网表不一致，请勿使用';
+    const drc=r.drc;
+    const issues=drc?.status==='unavailable'||!drc?'规则检查未完成':('原理图 DRC · '+drc.errors+' 个错误 · '+drc.warnings+' 条警告');
+    $('#document-title').textContent=!r.matched?'原理图 · 网表不一致，请勿使用':drc?.status==='clean'?'原理图 · 网表一致，待人工复核':'原理图 · 网表一致，规则检查待处理';
     const body=$('#document-body');
-    body.replaceChildren(node('p',r.components+' 个元件 · '+r.pins+' 个引脚 · '+r.nets+' 个网络 · 尚未执行 ERC 或 DRC'),image,
+    body.replaceChildren(node('p',r.components+' 个元件 · '+r.pins+' 个引脚 · '+r.nets+' 个网络 · '+issues),image,
       node('p','EDA 工程 '+r.manifest),node('p','项目内报告 '+r.directory));
+    if(r.repair_count)body.append(node('p','尝试重建 '+r.repair_count+' 根导线，详见 verification.json。'));
+    if(drc?.reason)body.append(node('p',drc.reason));
+    if(drc?.rules)for(const [rule,count] of Object.entries(drc.rules))body.append(node('p',rule+' × '+count));
+    if(!r.matched||drc?.status==='review')body.append(node('p','请查看差异与规则明细。设计有误时回退对应阶段，修订并重新审核。'));
     if(r.format_summary?.warning)body.append(node('p','源文件检查有 '+r.format_summary.warning+' 条警告，详见 format.json。'));
     if(r.errors.length)body.append(node('pre',r.errors.join('\n')));
-    for(const file of ['netlist.json','comparison.json','format.json','preview.png']){
+    const files=['netlist.json','comparison.json','format.json','preview.png'];
+    if(drc)files.push('verification.json','drc.json');
+    if(r.repair_count)files.push('before-repair.json');
+    for(const file of files){
       const b=node('button','下载 '+file,'small-button');
       b.onclick=()=>downloadFile({path:r.directory+'/'+file,name:file}).catch(showError);body.append(b);
     }

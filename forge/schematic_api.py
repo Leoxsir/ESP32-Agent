@@ -12,7 +12,7 @@ for (const part of input) {
   if (!g?.fullBBox || !g.pins?.length) throw Error(part.lcsc+" 缺少引脚几何");
   found.push({lcsc:part.lcsc,mpn:part.mpn,libraryUuid:d.libraryUuid,name:d.name,
     footprint:props["Supplier Footprint"],bbox:g.fullBBox,vertical:g.pins.some(p=>["top","bottom"].includes(p.side)),
-    pins:g.pins.map(p=>String(p.pinNumber))});
+    anchor:{x:g.pins[0].x,y:g.pins[0].y},pins:g.pins.map(p=>String(p.pinNumber))});
 }
 return found;
 """
@@ -50,7 +50,13 @@ return {projectId:input,schematicName:s.name,pageName:s.page[0].name,doc:s.page[
 
 COMMON = r"""
 const {doc,...a}=input.page;
-const p=await eda.dmt_Project.getCurrentProjectInfo();
+let p;
+for(let n=0;n<3;n++){
+  try { p=await eda.dmt_Project.getCurrentProjectInfo(); }
+  catch(e){ if(n===2)throw e; }
+  if(p?.uuid)break;
+  await new Promise(resolve=>setTimeout(resolve,250));
+}
 if (p?.uuid!==a.projectId) throw Error("工程发生变化，停止操作");
 async function checked(operation) {
   const r=await operation;
@@ -66,6 +72,7 @@ const c=await checked(eda.sch_SourcePrimitiveComponent.add({...a,libraryUuid:par
 if (c.designator!==part.ref) throw Error(part.ref+" 位号不匹配");
 const pins=await checked(eda.sch_SourcePin.getGeometry({...a,primitiveId:c.primitiveId}));
 if (pins.length!==part.pins.length) throw Error(part.ref+" 引脚数量不符");
+const wires=[];
 for (const pin of pins) {
   const expected=part.pins.find(e=>e.number===String(pin.pinNumber));
   if (!expected) throw Error(part.ref+" 缺引脚 "+pin.pinNumber);
@@ -76,10 +83,24 @@ for (const pin of pins) {
   const vector={left:[-1,0],right:[1,0],top:[0,1],bottom:[0,-1]}[pin.side];
   if (!vector) throw Error("未知引出方向 "+pin.side);
   const len=part.lead;
-  await checked(eda.sch_SourcePrimitiveWire.add({...a,net:expected.net,
-    line:[pin.x,pin.y,pin.x+len*vector[0],pin.y+len*vector[1]]}));
+  const line=[pin.x,pin.y,pin.x+len*vector[0],pin.y+len*vector[1]];
+  const wire=await checked(eda.sch_SourcePrimitiveWire.add({...a,net:expected.net,line}));
+  wires.push({number:expected.number,line,id:wire.primitiveId,net:wire.net});
 }
-return {ref:c.designator,count:pins.length};
+return {ref:c.designator,count:pins.length,wires};
+"""
+
+# Only IDs returned by PLACE in the same new project and this editor session.
+REPAIR = COMMON + r"""
+const w=input.wire;
+await checked(eda.sch_SourcePrimitiveWire.remove({...a,primitiveId:w.id}));
+const replacement=await checked(eda.sch_SourcePrimitiveWire.add({...a,net:w.expected,line:w.line}));
+return {id:replacement.primitiveId,net:replacement.net};
+"""
+
+DRC = COMMON + r"""
+if (!(await eda.sch_Document.waitForAllDocsConsistent({timeoutMs:20000})).ok) throw Error("画布未同步");
+return await eda.sch_Drc.check(true,false,true);
 """
 
 PERSIST = COMMON + r"""

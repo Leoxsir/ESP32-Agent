@@ -8,6 +8,7 @@ from .providers import ProviderError, make_provider
 from .store import Store, now
 from .tools import Tools
 from .locking import workspace_lock
+from .assembly import expand
 from .design_validation import digest, validate_design
 from .projects import Projects
 from .pin_document import write_pin_document, invalidate_pin_document
@@ -269,6 +270,13 @@ class Engine:
                         result = self.agent_step(run, step, tools)
                         if result is None:
                             return run
+                    if step.get("design_phase") == "circuit" and "assembly" in result["deliverable"]:
+                        try:
+                            result["deliverable"] = expand(result["deliverable"], run["results"]["mcu_pins"]["deliverable"])
+                        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                            message = "装配表无法展开，请修订：" + str(exc)[:300]
+                            result["deliverable"]["blocking_items"] = [message]
+                            result["deliverable"]["report_markdown"] = message
                     if step.get("design_phase"):
                         result["validation"] = validate_design(result["deliverable"], step["design_phase"], tools.root, run["results"])
                     run["results"][step["id"]] = result

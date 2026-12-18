@@ -40,4 +40,10 @@ Forge 阶段输出采用 JSON `deliverable`，自动归档到运行产物。可�
 - `nets`：每项 `name, endpoints`，endpoints 为 `{ref, pin}` 数组；与 components.pins 中每个非 NC 脚严格双向对应。单端网络说明在 `single_endpoint_reason`（如仅保留测试节点）；无说明的悬空网络不能批准。
 - `intentional_changes`：如需更改 B 的引脚或芯片，不能在此偷偷改动；回退 B 重做审核，而不是靠此字段获得豁免。
 
+### 按器件组生成最小系统
+
+优先使用 `assembly` 数组代替手写 `bom`、`components`、`nets` 三个字段，不得混写。其余字段仍须完整。每组提供 `mpn, value, ratings, footprint, lcsc, source_ids, instances`。相同料号与额定值只写一次。MCU 独立成组，唯一实例仅含已确认的 ref，省略 pin_names，程序直接复制 B 的全部脚名和网络。严禁重新分配 MCU 脚。
+
+其他组另填 `pin_names`（物理脚号字符串到官方脚名的对象）。每个实例含 `ref`、`connections`（相同脚号到网名的对象，NC 显式填 null），可附 `signals`（物理脚号到已确认外设信号）。单端网络理由放在顶层 `single_endpoint_reasons`，键为网名。引擎在第三次审核前展开为标准 BOM、完整脚表与逐网端点，仍检查证据和所有必需块。明确写出电源输入、调试接口、复位、启动、存储、时钟等具体接法，依据目标器件决定适用性。
+
 所有表必须使用核实后的实际型号、脚号和 C 编号。缺项留 blocking_items，先让用户看到缺口、补资料/改方案，再重新生成。三次审核分别覆盖 A、B、C 的版本；不是一次“一路继续”的总授权。

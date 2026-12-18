@@ -39,7 +39,7 @@ def editor(cli):
 
 
 def plan(circuit, devices):
-    """Pack rows using full symbol bounds plus clearance for named wire ends."""
+    """Pack within a landscape sheet, snapping pin endpoints to the 5-unit grid."""
     library = {d["lcsc"]: d for d in devices}
     components = {item["ref"]: item["pins"] for item in circuit["components"]}
     boxes = []
@@ -58,44 +58,45 @@ def plan(circuit, devices):
         if sorted(p["number"] for p in pins) != sorted(device["pins"]):
             raise ValueError(f"{ref} 符号引脚和已批准物理脚不一致，需核对多部件、隐藏脚和 EP")
         box = device["bbox"]
-        lead = max(50, 10 + max(len(p["net"] or "") for p in pins) * 6)
+        lead = max(50, 10 + 5 * max(len(p["net"] or "") for p in pins))
         w = math.ceil((box["maxX"] - box["minX"] + 2*lead + 70)/10)*10
         vertical = lead if device.get("vertical", True) else 0
         h = math.ceil((box["maxY"] - box["minY"] + 2*vertical + 70)/10)*10
         nets = {p["net"] for p in pins if p["net"] and p["net"] != "GND"}
         frequency.update(nets)
-        part = dict(device, ref=ref, pins=pins, lead=lead,
-                    x=100+lead+35-box["minX"], y=-80-vertical-40-box["maxY"])
+        x = 60 + lead + 35 - box["minX"]
+        y = 760 - vertical - 40 - box["maxY"]
+        anchor = device.get("anchor", {"x": 0, "y": 0})
+        x = round((x+anchor["x"])/5)*5-anchor["x"]
+        y = round((y+anchor["y"])/5)*5-anchor["y"]
+        part = dict(device, ref=ref, pins=pins, lead=lead, x=x, y=y)
         boxes.append((w, h, nets, part))
 
-    # Keep local nets together within a row. Retry at full width and then
-    # without connectivity preference if a compact layout would overflow.
-    target = min(1350, max([240 * math.ceil(math.sqrt(len(boxes)))] + [b[0] for b in boxes]))
-    for limit, group in ((target, True), (1350, True), (1350, False)):
-        remaining = sorted(boxes, key=lambda b: (-b[1], -b[0], b[3]["ref"]))
+    # Fit smaller parts beside tall ICs. Retry with tighter horizontal margins
+    # and largest parts first if grouping by common signal consumes too much space.
+    for inset, group in ((0, True), (0, False), (20, True), (20, False)):
+        skyline = [0] * 105
         parts = []
-        y = width = 0
+        width = 0
+        remaining = sorted(boxes, key=lambda b: (-b[1], -b[0], b[3]["ref"]))
+        adjacent = set()
         while remaining:
-            x = 0
-            height = remaining[0][1]
-            if y + height > 850 or remaining[0][0] > limit:
+            def affinity(b):
+                return sum(1 / frequency[n] for n in sorted(adjacent & b[2]))
+            selected = max(remaining, key=affinity) if group and adjacent else remaining[0]
+            remaining.remove(selected)
+            w, h, adjacent, part = selected
+            h -= inset
+            cells = (w-inset) // 10
+            choices = [(max(skyline[i:i+cells]), i) for i in range(106-cells)]
+            if not choices or min(choices)[0]+h > 700:
                 break
-            adjacent = set()
-            while remaining:
-                fits = [b for b in remaining if x+b[0] <= limit]
-                if not fits:
-                    break
-                def affinity(b):
-                    return sum(1 / frequency[n] for n in sorted(adjacent & b[2]))
-                selected = max(fits, key=affinity) if group and adjacent else fits[0]
-                remaining.remove(selected)
-                w, _, adjacent, part = selected
-                parts.append(dict(part, x=part["x"]+x, y=part["y"]-y))
-                x += w
-            width = max(width, x)
-            y += height
-        if not remaining:
-            return parts, dict(minX=100, maxX=100+width, minY=-80-y, maxY=-80)
+            y, i = min(choices)
+            skyline[i:i+cells] = [y+h] * cells
+            width = max(width, (i+cells)*10)
+            parts.append(dict(part, x=part["x"]+i*10-inset//2, y=part["y"]-y))
+        if len(parts) == len(boxes):
+            return parts, dict(minX=60, maxX=60+width, minY=760-max(skyline), maxY=760)
     raise ValueError("超出单图页布局范围，请拆分设计，未创建工程")
 
 
@@ -119,11 +120,79 @@ def compare(circuit, netlist):
             if key in actual:
                 errors.append(f"重复端点 {key}")
             actual[key] = pin["net"] or ""
+    differences = []
+    structural = bool(errors) or set(actual) != set(expected) or seen != set(bom)
     for key in sorted(expected.keys() | actual.keys()):
         if expected.get(key) != actual.get(key):
+            differences.append(dict(ref=key[0], number=key[1], expected=expected.get(key), actual=actual.get(key)))
             errors.append(f"{key[0]}.{key[1]} 预期 {expected.get(key, '无此脚') or 'NC'}，实际 {actual.get(key, '缺失') or 'NC'}")
-    return dict(matched=bool(expected) and not errors, errors=errors, components=len(seen),
+    return dict(matched=bool(expected) and not structural and not errors, errors=errors, components=len(seen),
+                differences=differences, structural=structural,
                 pins=len(actual), nets=len(set(actual.values()) - {""}))
+
+
+def repair_plan(report, wires):
+    """Require an unambiguous discrepancy on an owned, labelled stub. Never guess connectivity."""
+    changes = []
+    if report["structural"] or not 1 <= len(report["differences"]) <= 8:
+        return []
+    ids = Counter(w["id"] for w in wires.values())
+    for diff in report["differences"]:
+        wire = wires.get((diff["ref"], diff["number"]))
+        if (not wire or not wire["id"] or ids[wire["id"]] != 1 or not diff["expected"]
+                or not diff["actual"] or wire["net"] != diff["actual"]):
+            return []
+        changes.append({**wire, **diff})
+    return changes
+
+
+def verify(invoke, ctx, circuit, wires, out):
+    """Wait for derived data, repair at most once, compare the entire project again."""
+    history = []
+    audit = dict(reads=history, repairs=[])
+    for cycle in range(2):
+        for attempt in range(3):
+            netlist = invoke(api.EXPORT, ctx)
+            if netlist.get("projectId") != ctx["page"]["projectId"]:
+                raise RuntimeError("导出网表工程 ID 不匹配")
+            report = compare(circuit, netlist)
+            history.append(report)
+            write_json(out/"netlist.json", netlist)
+            write_json(out/"verification.json", audit)
+            if report["matched"]:
+                return report
+            if attempt < 2:
+                time.sleep(1)
+        if cycle or history[-3:] != [report]*3:
+            break
+        changes = repair_plan(report, wires)
+        if not changes:
+            break
+        write_json(out/"before-repair.json", netlist)
+        try:
+            for change in changes:
+                entry = dict(request=change)
+                audit["repairs"].append(entry)
+                write_json(out/"verification.json", audit)
+                entry["result"] = invoke(api.REPAIR, dict(ctx, wire=change))
+                write_json(out/"verification.json", audit)
+        finally:
+            if invoke(api.PERSIST, ctx) is not True:
+                raise RuntimeError("未确认纠错落盘")
+    return report
+
+
+def design_rules(invoke, ctx):
+    try:
+        issues = invoke(api.DRC, ctx)
+        if not isinstance(issues, list) or not all(isinstance(i, dict) and
+                i.get("type") in ("warn", "error", "fatalError") and i.get("rule") for i in issues):
+            raise ValueError("无法识别原理图规则检查结果")
+    except (ValueError, RuntimeError) as exc:
+        return dict(status="unavailable", reason=str(exc))
+    warnings = sum(i["type"] == "warn" for i in issues)
+    return dict(status="review" if issues else "clean", errors=len(issues)-warnings,
+                warnings=warnings, rules=dict(Counter(i["rule"] for i in issues)), issues=issues)
 
 
 def generate(circuit, out, name):
@@ -160,30 +229,30 @@ def generate(circuit, out, name):
         if page["projectId"] != pid:
             raise RuntimeError("工程 ID 不一致")
         ctx = {"page": page}
+        wires = {}
         try:
             for part in parts:
                 placed = invoke(api.PLACE, dict(ctx, part=part))
                 if placed["ref"] != part["ref"] or placed["count"] != len(part["pins"]):
                     raise RuntimeError("放置结果不一致 " + part["ref"])
+                for wire in placed["wires"]:
+                    wires[(part["ref"], wire["number"])] = wire
         finally:
             if invoke(api.PERSIST, ctx) is not True:
                 raise RuntimeError("未确认工程写入")
         sheets = list((manifest.parent/"sch").rglob("*.esch2"))
         if len(sheets) != 1:
             raise RuntimeError("未找到唯一的已保存图页")
+        report = verify(invoke, ctx, circuit, wires, out)
+        audit = json.loads((out/"verification.json").read_text(encoding="utf-8"))
+        report["repair_count"] = len(audit["repairs"])
+        drc = design_rules(invoke, ctx)
+        write_json(out/"drc.json", drc)
+        report["drc"] = {k:v for k,v in drc.items() if k != "issues"}
         check = eda.call(cli, "format", "validate", "--file", str(sheets[0]))
         write_json(out/"format.json", check)
         if check.get("ok") is not True:
             raise RuntimeError("源文件校验未通过，详见 format.json")
-        for attempt in range(3):
-            netlist = invoke(api.EXPORT, ctx)
-            if netlist.get("projectId") != pid:
-                raise RuntimeError("导出网表工程 ID 不匹配")
-            write_json(out/"netlist.json", netlist)
-            report = compare(circuit, netlist)
-            if report["matched"] or attempt == 2:
-                break
-            time.sleep(1)
         write_json(out/"comparison.json", report)
         png = base64.b64decode(invoke(api.PREVIEW, dict(ctx, region=region)), validate=True)
         if not png.startswith(b"\x89PNG\r\n\x1a\n"):

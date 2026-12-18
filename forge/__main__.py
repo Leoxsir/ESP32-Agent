@@ -58,7 +58,7 @@ def main():
         except (ValueError, OSError, RuntimeError) as exc:
             parser.exit(1, str(exc) + "\n")
         print(json.dumps(result, ensure_ascii=False, indent=2))
-        if args.action == "draw" and not result["matched"]:
+        if args.action == "draw" and (not result["matched"] or result.get("drc", {}).get("status") != "clean"):
             raise SystemExit(1)
         return
     hydrate_credentials(args.root)
