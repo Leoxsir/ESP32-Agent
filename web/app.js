@@ -167,11 +167,25 @@ async function drawProject(run){
     const url=URL.createObjectURL(await response.blob());image.src=url;
     $('#document-dialog').addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
     const drc=r.drc;
+    const incomplete=r.overlap&&(r.overlap.collisions||r.overlap.unchecked||r.overlap.checked!==r.components);
+    const preview=node('div',undefined,'sheet-preview');
+    const zoom=node('button','放大查看','small-button');
+    zoom.onclick=()=>{
+      const large=preview.classList.toggle('is-large');
+      zoom.textContent=large?'适应宽度':'放大查看';
+      zoom.setAttribute('aria-pressed',String(large));
+    };
+    preview.append(image);
     const issues=drc?.status==='unavailable'||!drc?'规则检查未完成':('原理图 DRC · '+drc.errors+' 个错误 · '+drc.warnings+' 条警告');
-    $('#document-title').textContent=!r.matched?'原理图 · 网表不一致，请勿使用':drc?.status==='clean'?'原理图 · 网表一致，待人工复核':'原理图 · 网表一致，规则检查待处理';
+    $('#document-title').textContent=!r.matched?'原理图 · 网表不一致，请勿使用':!incomplete&&drc?.status==='clean'?'原理图 · 网表一致，待人工复核':'原理图 · 网表一致，规则检查待处理';
     const body=$('#document-body');
-    body.replaceChildren(node('p',r.components+' 个元件 · '+r.pins+' 个引脚 · '+r.nets+' 个网络 · '+issues),image,
+    body.replaceChildren(node('p',r.components+' 个元件 · '+r.pins+' 个引脚 · '+r.nets+' 个网络 · '+issues),zoom,preview,
       node('p','EDA 工程 '+r.manifest),node('p','项目内报告 '+r.directory));
+    if(r.layout){
+      const l=r.layout;
+      body.append(node('p',l.frames?l.frames+' 个功能区 · '+l.labels+' 条参数标注 · '+l.flags+' 个电源与地符号 · '+l.links+' 段母线 · '+l.traces+' 条同网直连':'功能区无法放入单页，已采用紧凑布局。'));
+    }
+    if(r.overlap)body.append(node('p','器件边界检查 · 已查 '+r.overlap.checked+' 个 · 重叠 '+r.overlap.collisions+' 对 · 未查 '+r.overlap.unchecked+' 个'));
     if(r.repair_count)body.append(node('p','尝试重建 '+r.repair_count+' 根导线，详见 verification.json。'));
     if(drc?.reason)body.append(node('p',drc.reason));
     if(drc?.rules)for(const [rule,count] of Object.entries(drc.rules))body.append(node('p',rule+' × '+count));
@@ -179,6 +193,7 @@ async function drawProject(run){
     if(r.format_summary?.warning)body.append(node('p','源文件检查有 '+r.format_summary.warning+' 条警告，详见 format.json。'));
     if(r.errors.length)body.append(node('pre',r.errors.join('\n')));
     const files=['netlist.json','comparison.json','format.json','preview.png'];
+    if(r.layout)files.push('sheet.json','layout.json','overlap.json');
     if(drc)files.push('verification.json','drc.json');
     if(r.repair_count)files.push('before-repair.json');
     for(const file of files){

@@ -286,6 +286,11 @@ def _validate_design(data, phase, project_root, upstream=None):
         actual_mcu = {k: v for k, v in actual.items() if k[0] == mcu.get("ref")}
         need(actual_mcu == expected_mcu and bool(expected_mcu), "MCU 全部引脚/网络与已批准引脚方案不一致")
         electrical.check_circuit(approved, blocks, components, bom, prior("sensors").get("sensors"), need)
+        if "power_domains" in data:
+            domains = rows(data, "power_domains", True)
+            for domain in domains:
+                refs(domain, "电源域", ("manufacturer",))
+            electrical.check_domains(domains, approved, components, need)
         represented = {}
         seen_nets = set()
         for net in rows(data, "nets", True):
@@ -298,6 +303,7 @@ def _validate_design(data, phase, project_root, upstream=None):
                 key = (str(endpoint.get("ref")), str(endpoint.get("pin")))
                 need(key in actual and actual[key] == name and key not in represented, "网络端点未知、重复或与元件不一致: " + str(key))
                 represented[key] = name
+        need(len(seen_nets) == len({n.casefold() for n in seen_nets}), "网表名称不能仅靠大小写区分")
         need(represented == {k: v for k, v in actual.items() if v is not None}, "网表未覆盖全部非 NC 端点或错误包含 NC")
     else:
         need(False, "未知设计校验阶段")

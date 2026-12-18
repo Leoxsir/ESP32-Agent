@@ -58,8 +58,12 @@ def main():
         except (ValueError, OSError, RuntimeError) as exc:
             parser.exit(1, str(exc) + "\n")
         print(json.dumps(result, ensure_ascii=False, indent=2))
-        if args.action == "draw" and (not result["matched"] or result.get("drc", {}).get("status") != "clean"):
-            raise SystemExit(1)
+        if args.action == "draw":
+            overlap = result.get("overlap", {})
+            if (not result["matched"] or result.get("drc", {}).get("status") != "clean"
+                    or overlap.get("checked") != result.get("components")
+                    or overlap.get("collisions") or overlap.get("unchecked")):
+                raise SystemExit(1)
         return
     hydrate_credentials(args.root)
     if args.command in (None, "chat"):

@@ -9,7 +9,7 @@ from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import eda, schematic_api as api
+from . import eda, schematic_api as api, sheet
 from .projects import Projects, write_json
 from .locking import workspace_lock
 
@@ -38,7 +38,7 @@ def editor(cli):
             raise RuntimeError("请检查绘图会话是否已关闭")
 
 
-def plan(circuit, devices):
+def plan(circuit, devices, decoration=None):
     """Pack within a landscape sheet, snapping pin endpoints to the 5-unit grid."""
     library = {d["lcsc"]: d for d in devices}
     components = {item["ref"]: item["pins"] for item in circuit["components"]}
@@ -71,6 +71,13 @@ def plan(circuit, devices):
         y = round((y+anchor["y"])/5)*5-anchor["y"]
         part = dict(device, ref=ref, pins=pins, lead=lead, x=x, y=y)
         boxes.append((w, h, nets, part))
+
+    if decoration is not None:
+        arranged = sheet.layout(circuit, boxes)
+        if arranged:
+            parts, details = arranged
+            decoration.update(details)
+            return parts, dict(minX=55, maxX=1115, minY=55, maxY=765)
 
     # Fit smaller parts beside tall ICs. Retry with tighter horizontal margins
     # and largest parts first if grouping by common signal consumes too much space.
@@ -206,7 +213,9 @@ def generate(circuit, out, name):
                   dict.fromkeys((b["lcsc"], b["mpn"]) for b in circuit["bom"])]
         for i in range(0, len(unique), 8):
             devices.extend(invoke(api.PREFLIGHT, unique[i:i+8]))
-        parts, region = plan(circuit, devices)
+        decoration = {}
+        parts, region = plan(circuit, devices, decoration)
+        write_json(out/"sheet.json", decoration)
         write_json(out/"layout.json", parts)
         paths = invoke("return await eda.sys_FileSystem.getProjectsPaths();", None)
         if not isinstance(paths, list) or not paths:
@@ -230,13 +239,17 @@ def generate(circuit, out, name):
             raise RuntimeError("工程 ID 不一致")
         ctx = {"page": page}
         wires = {}
+        branches = []
         try:
             for part in parts:
                 placed = invoke(api.PLACE, dict(ctx, part=part))
                 if placed["ref"] != part["ref"] or placed["count"] != len(part["pins"]):
                     raise RuntimeError("放置结果不一致 " + part["ref"])
+                branches.extend(placed["branches"])
                 for wire in placed["wires"]:
                     wires[(part["ref"], wire["number"])] = wire
+            if decoration and invoke(api.DECORATE, dict(ctx, sheet=decoration, branches=branches)) is not True:
+                raise RuntimeError("图页标注未确认")
         finally:
             if invoke(api.PERSIST, ctx) is not True:
                 raise RuntimeError("未确认工程写入")
@@ -249,6 +262,18 @@ def generate(circuit, out, name):
         drc = design_rules(invoke, ctx)
         write_json(out/"drc.json", drc)
         report["drc"] = {k:v for k,v in drc.items() if k != "issues"}
+        report["layout"] = {k: len(decoration.get(k, [])) for k in ("frames","labels","flags","links","traces")}
+        try:
+            overlap = invoke(api.OVERLAP, ctx)
+            if (not isinstance(overlap, dict) or overlap.get("pageUuid") != page["doc"]
+                    or type(overlap.get("checkedCount")) is not int
+                    or not all(isinstance(overlap.get(k), list) for k in ("overlaps", "uncheckedComponents"))):
+                raise ValueError("未能核实重叠检查图页或返回格式")
+        except (RuntimeError, ValueError) as exc:
+            overlap = dict(checkedCount=0, overlaps=[], uncheckedComponents=[], reason=str(exc))
+        write_json(out/"overlap.json", overlap)
+        report["overlap"] = dict(checked=overlap["checkedCount"], collisions=len(overlap["overlaps"]),
+                                 unchecked=report["components"] if "reason" in overlap else len(overlap["uncheckedComponents"]))
         check = eda.call(cli, "format", "validate", "--file", str(sheets[0]))
         write_json(out/"format.json", check)
         if check.get("ok") is not True:
@@ -288,7 +313,8 @@ def draw(engine, project, run_id, revision):
         name = "Forge-" + uuid.uuid4().hex[:12]
         engine.store.event(run_id, "eda.started", {"revision":revision, "name":name})
         try:
-            result = generate(results["circuit"]["deliverable"], out, name)
+            circuit = sheet.reviewed(results["circuit"]["deliverable"], results["mcu_pins"]["deliverable"])
+            result = generate(circuit, out, name)
             result.update(revision=revision, directory=relative)
             write_json(out/"report.json", result)
             engine.store.event(run_id, "eda.finished", {"revision":revision, "matched":result["matched"]})

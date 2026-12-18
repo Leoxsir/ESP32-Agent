@@ -40,6 +40,11 @@ Forge 阶段输出采用 JSON `deliverable`，自动归档到运行产物。可�
 - `nets`：每项 `name, endpoints`，endpoints 为 `{ref, pin}` 数组；与 components.pins 中每个非 NC 脚严格双向对应。单端网络说明在 `single_endpoint_reason`（如仅保留测试节点）；无说明的悬空网络不能批准。
 - `intentional_changes`：如需更改 B 的引脚或芯片，不能在此偷偷改动；回退 B 重做审核，而不是靠此字段获得豁免。
 
+### 分区与电源域
+
+- 将真实位号、网络列入对应 required 块，供分区绘图使用。已联网的 clock、memory、rf、debug 脚要有实际外部端点，并列入相应功能块。不要用大小写差异区分网名。BOM 的 ratings 可用 voltage、tolerance、power、dielectric 字段，含单位，用于图中参数标注。
+- 当厂商证据和系统预算齐备时提供顶层 `power_domains` 数组。每条包含 net、min_mv、nominal_mv、max_mv、peak_ma、capacity_ma、bypass_refs、source_ids。电压以 mV 计，电流以 mA 计，均为正整数。逐一覆盖 MCU 的 supply 网络，标称电压在上下限内，峰值电流不超过供电能力。bypass_refs 为跨接该电源和 MCU 地网的两脚去耦电容位号数组（C 前缀）。每个域需引用厂商资料。资料不足时明确列出未验证项，禁止推测数字。
+
 ### 按器件组生成最小系统
 
 优先使用 `assembly` 数组代替手写 `bom`、`components`、`nets` 三个字段，不得混写。其余字段仍须完整。每组提供 `mpn, value, ratings, footprint, lcsc, source_ids, instances`。相同料号与额定值只写一次。MCU 独立成组，唯一实例仅含已确认的 ref，省略 pin_names，程序直接复制 B 的全部脚名和网络。严禁重新分配 MCU 脚。
