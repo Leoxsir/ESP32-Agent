@@ -7,13 +7,13 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import eda
+from . import eda, chips
 from .drawing import editor
 from .locking import workspace_lock
 from .projects import Projects, now, write_json
 
 MANUALS = {
-    "ESP32-S3": "https://documentation.espressif.com/esp32-s3_datasheet_en.pdf",
+    **chips.PDFS,
     "BME280": "https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf",
 }
 LOOKUP = r"""
@@ -31,7 +31,14 @@ for(const hit of candidates){
   const p=d?.otherProperty;
   if(!p||p["Supplier Part"]!==code||!p["Manufacturer Part"]||
      (!exact&&hit.name!==d.name)){skipped.push(code);continue;}
-  items.push({lcsc:code,mpn:p["Manufacturer Part"],maker:p.Manufacturer||"",
+  let pins=[];
+  if(exact && d.symbol?.uuid){
+    try{
+      const g=await eda.lib_Symbol.getGeometry(d.symbol.uuid,d.symbol.libraryUuid);
+      pins=(g.pins||[]).map(p=>({number:String(p.pinNumber),name:p.pinName}));
+    }catch(e){pins=[];}
+  }
+  items.push({pins,lcsc:code,mpn:p["Manufacturer Part"],maker:p.Manufacturer||"",
     footprint:p["Supplier Footprint"]||"",url:p.Datasheet||"",description:d.description||"",
     symbol:!!d.symbol?.uuid,land:!!d.footprint?.uuid});
 }
@@ -109,9 +116,11 @@ def search(root, query, page=1):
         if urlparse(url).scheme == "https" and urlparse(url).hostname in ("item.szlcsc.com","www.lcsc.com"):
             raw = json.dumps(item, sort_keys=True, ensure_ascii=False).encode()
             line = "\t".join((code, mpn, item["footprint"], item["maker"]))
+            if item.get("pins"):
+                line += "\n" + "\n".join(f"Pad {p['number']}  {p.get('name') or '—'}" for p in item["pins"])
             item["source"] = register(root, "lcsc", mpn+" "+code, url, raw, [(code, line)])[0]
         item["exact"] = query.upper() in (code,mpn.upper())
-        item["manual"] = mpn.upper() if mpn.upper() in MANUALS else None
+        item["manual"] = mpn.upper() if chips.document_key(mpn) in MANUALS else None
     result["items"].sort(key=lambda i: (not i["exact"], not (i["symbol"] and i["land"])))
     result["page"] = page
     return result
@@ -132,9 +141,9 @@ def download(url):
 
 
 def datasheet(root, model):
-    name = model.strip().upper() if isinstance(model, str) else ""
+    name = chips.document_key(model)
     if name not in MANUALS:
-        raise ValueError("暂支持 "+", ".join(MANUALS)+"，其他型号请上传厂商资料")
+        raise ValueError("未核实该型号的下载地址，请导入对应厂商手册。用 /chips 查看目录")
     try:
         from pypdf import PdfReader
     except ImportError:
@@ -149,7 +158,7 @@ def datasheet(root, model):
         total = 0
         for n, page in enumerate(reader.pages, 1):
             text = (page.extract_text() or "").strip()
-            if n == 1 and name not in text.upper():
+            if n == 1 and not chips.matches_title(text, name):
                 raise ValueError("首页型号不匹配")
             total += len(text)
             if total > 2_000_000:

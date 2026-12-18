@@ -17,12 +17,13 @@ def write_pin_document(root,run):
     lines=['# ESP32 引脚功能说明','',
            '- 状态：芯片和引脚方案已由用户确认（结构校验不代表电气验证）',
            '- 芯片：'+cell(mcu['mpn'])+'；封装：'+cell(mcu['package']),
+           '- 必需电路块：'+', '.join(mcu.get('required_blocks', [])),
            '- 运行：'+run['id']+'；版本：'+str(run.get('revision',0)),
            '- 生成时间：'+now(),'',
-           '| 物理引脚 | 官方引脚名 | GPIO | 分配功能 | 网络名 | 限制/说明 | 来源 |',
-           '| --- | --- | --- | --- | --- | --- | --- |']
+           '| 物理引脚 | 官方引脚名 | 电气角色 | GPIO | 分配功能 | 网络名 | 限制/说明 | 来源 |',
+           '| --- | --- | --- | --- | --- | --- | --- | --- |']
     for pin in data['pins']:
-        lines.append('| '+' | '.join(cell(value) for value in (pin['package_pin'],pin['pin_name'],pin.get('gpio','见官方引脚名'),pin['function'],pin.get('net'),pin.get('constraints',pin.get('constraint','以所引资料为准')),', '.join(pin.get('source_ids',[]))))+' |')
+        lines.append('| '+' | '.join(cell(value) for value in (pin['package_pin'],pin['pin_name'],pin.get('role','未记录'),pin.get('gpio','见官方引脚名'),pin['function'],pin.get('net'),pin.get('constraints',pin.get('constraint','以所引资料为准')),', '.join(pin.get('source_ids',[]))))+' |')
     lines+=['','## 外设信号对应','', '| 外设 | 信号 | MCU 物理引脚 | 网络 |','| --- | --- | --- | --- |']
     for link in data.get('peripheral_links',[]):
         lines.append('| '+' | '.join(cell(link.get(k)) for k in ('peripheral_id','signal','package_pin','net'))+' |')

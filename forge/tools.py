@@ -9,7 +9,7 @@ import signal
 import sys
 import time
 from pathlib import Path
-from . import eda, catalog
+from . import eda, catalog, chips
 
 
 class Tools:
@@ -17,9 +17,10 @@ class Tools:
         self.root = Path(root).resolve()
         self.config = config
         self.registry = {}
-        self.register("parts.search", "审核后联网查嘉立创系统库，保存可追溯的候选记录。args: {query, page?} 型号、规格或 C 编号，每页最多 5 条。候选需人工核对",
+        self.register("chips.list", "乐鑫 SoC 目录，args: {query?} 系列或订购型号，空值列全部。目录 GPIO 总量仅为上界", chips.select)
+        self.register("parts.search", "审核后联网查嘉立创系统库，保存可追溯的候选记录。args: {query, page?} 型号、规格或 C 编号，每页最多 5 条。精确 C 编号可返回符号脚表，需核对手册",
                       lambda query, page=1: catalog.search(self.root, query, page), gated=True)
-        self.register("datasheet.fetch", "审核后从厂商下载 ESP32-S3 或 BME280 手册并按页登记，args: {model}，之后用 sources.search 检索",
+        self.register("datasheet.fetch", "审核后从厂商下载 已收录的 ESP32 系列或 BME280 手册并按页登记，args: {model}，之后用 sources.search 检索",
                       lambda model: catalog.datasheet(self.root, model), gated=True)
         self.register("eda.doctor", "检查嘉立创专业版连接、版本和模式，args: {}", lambda: eda.doctor())
         self.register("eda.list", "列出项目 hardware/eda 中的本地工程，args: {}", lambda: eda.projects(self.root))

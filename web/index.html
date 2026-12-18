@@ -57,8 +57,9 @@
   <header><h2>嘉立创 EDA 专业版</h2><button data-close="eda-dialog" class="icon-button">×</button></header>
   <p>请先启动专业版客户端。检查仅打开隐藏副本，结果保存在当前对话中。</p>
   <button id="eda-doctor" class="small-button">检测连接</button>
-  <label>查找器件或厂商手册<input id="parts-query" maxlength="100" placeholder="例如 ESP32-S3、BME280、C25804"></label>
-  <p>查器件会把关键词发送到嘉立创。厂商手册支持 ESP32-S3 和 BME280，资料仅登记至当前项目。</p>
+  <label>查找器件或厂商手册<input id="parts-query" maxlength="100" placeholder="例如 ESP32-C6FH4、ESP32-P4、C2913192"></label>
+  <p>查器件会把关键词发送到嘉立创。先查看芯片目录确认手册覆盖范围，也可查询 BME280，资料仅登记至当前项目。</p>
+  <button id="chips-list" class="small-button">ESP32 全系目录</button>
   <button id="parts-search" class="small-button primary">查询器件</button>
   <button id="manual-fetch" class="small-button">下载厂商手册</button>
   <label>本地工程<select id="eda-path" aria-label="本地 EDA 工程"></select></label>

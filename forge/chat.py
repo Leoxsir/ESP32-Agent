@@ -4,14 +4,16 @@ import re
 import uuid
 from pathlib import Path
 from .tools import Tools
+from . import chips
 from .engine import Engine, load_json
 from .providers import make_provider
 from .projects import Projects, now, write_json
 
 HELP = '''直接输入内容：与所选模型讨论需求、方案和调试问题。
 /run [需求]       按当前流程执行；省略需求时使用最近需求并带入对话
+/chips [型号]     浏览乐鑫芯片目录、封装和存储器
 /parts 关键词      查询系统库并登记目录证据，翻页用 /parts --page 2 关键词
-/datasheet 型号    下载 ESP32-S3 或 BME280 厂商手册并按页索引
+/datasheet 型号    下载已收录的乐鑫或 BME280 厂商手册并按页索引
 /eda doctor       检查嘉立创 EDA 连接和版本
 /eda list         列出当前项目 hardware/eda 中的工程
 /eda inspect 路径  在临时副本中检查工程和板子
@@ -190,6 +192,8 @@ class ChatSession:
     def command(self, text):
         command, _, argument = text.partition(" ")
         argument = argument.strip()
+        if command == "/chips":
+            return chips.describe(argument)
         if command in ("/parts", "/datasheet"):
             tools = Tools(Projects(self.root).path(self.project), {})
             if command == "/datasheet":
@@ -207,6 +211,9 @@ class ChatSession:
                 lines.append(f"**{item['lcsc']} · {item['mpn']}** · {label}\n"
                              f"{item['maker']} · {item['footprint']} · {binding}\n"
                              f"{item['description']}\n来源 {source}\n{item['url']}")
+                if item.get("pins"):
+                    lines.append("库符号引脚（须核对厂商手册）\n" + " · ".join(
+                        f"{p['number']} {p['name']}" for p in item["pins"]))
                 if item["manual"]:
                     lines.append("/datasheet " + item["manual"])
             if result["skipped"]:

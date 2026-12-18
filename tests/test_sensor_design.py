@@ -30,14 +30,14 @@ def synthetic_documents(project):
                            signals=[dict(name='SDA', direction='bidirectional', sharing='I2C0.SDA'),dict(name='SCL',direction='in',sharing='I2C0.SCL')], source_ids=['M'])],
              other_peripherals=[], allow_module=False)
     b = common('pins')
-    b.update(mcu=dict(ref='U1', mpn='TEST-MCU', package='TEST-4', bare_chip=True, package_pin_count=4, source_ids=['M']),
-             candidates=[dict(mpn='TEST-MCU',package='TEST-4',decision='selected',reason='fixture',source_ids=['M'])], single_candidate_reason='unit test',
+    b.update(mcu=dict(ref='U1', mpn='TEST-MCU', package='TEST', bare_chip=True, required_blocks=["power","reset_boot"], package_pin_count=4, source_ids=['M']),
+             candidates=[dict(mpn='TEST-MCU',package='TEST',decision='selected',reason='fixture',source_ids=['M'])], single_candidate_reason='unit test',
              pin_budget=dict(required_gpio=2,available_gpio=2,reserved_gpio=0,explanation='two shared lines'),
-             pins=[dict(package_pin=str(i),pin_name=name,function='fixture',net=name,source_ids=['M']) for i,name in enumerate(['SDA','SCL','VDD','GND'],1)],
+             pins=[dict(package_pin=str(i),pin_name=name,role=['io','io','supply','ground'][i-1],function='fixture',net=name,source_ids=['M']) for i,name in enumerate(['SDA','SCL','VDD','GND'],1)],
              peripheral_links=[dict(peripheral_id='S1',signal=name,package_pin=str(i),net=name) for i,name in enumerate(['SDA','SCL'],1)])
     c = common('circuit')
-    c.update(mcu_mpn='TEST-MCU',peripheral_components=[dict(peripheral_id='S1',ref='S1')],design_blocks=[dict(name=name,status='not_applicable',rationale='synthetic unit test only',source_ids=['M'])
-             for name in ('power','reset_boot','clock','memory','rf','debug','sensors','interfaces_protection')], bom=[],components=[],nets=[])
+    c.update(mcu_mpn='TEST-MCU',peripheral_components=[dict(peripheral_id='S1',ref='S1')],design_blocks=[dict(name=name,status='required' if name in ('power','reset_boot','sensors') else 'not_applicable', refs=['U1','S1'], nets=['SDA','SCL','VDD','GND'],rationale='synthetic unit test only',source_ids=['M'])
+             for name in ('power','reset_boot','usb','clock','memory','rf','debug','sensors','interfaces_protection')], bom=[],components=[],nets=[])
     mapping={'U1':['SDA','SCL','VDD','GND'],'S1':['SDA','SCL','VDD','GND'],'C1':['VDD','GND'],'R1':['SDA','VDD'],'R2':['SCL','VDD']}
     mpns={'U1':'TEST-MCU','S1':'TEST-SENSOR','C1':'TEST-CAP','R1':'TEST-RES','R2':'TEST-RES'}
     for ref,nets in mapping.items():

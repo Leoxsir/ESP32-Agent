@@ -1,4 +1,5 @@
 """Structural consistency checks, NOT electrical validation or source authenticity proof."""
+from . import electrical, chips
 import hashlib
 import json
 import re
@@ -117,6 +118,9 @@ def _validate_design(data, phase, project_root, upstream=None):
         return upstream.get(key, {}).get("deliverable", {})
 
     if phase == "sensors":
+        for field in ("target_mpn", "target_series"):
+            if field in data:
+                need(isinstance(data[field], str) and data[field].strip(), field+" 不能为空")
         reqs = rows(data, "requirements", True)
         req_ids = [r.get("id") for r in reqs]
         need(all(isinstance(i, str) for i in req_ids) and len(set(map(str, req_ids))) == len(req_ids), "需求 ID 缺失或重复")
@@ -143,6 +147,11 @@ def _validate_design(data, phase, project_root, upstream=None):
         mcu = data.get("mcu", {})
         if present(mcu, ("ref", "mpn", "package"), "MCU"):
             refs(mcu, "MCU", ("manufacturer",))
+            spec = prior("sensors")
+            if spec.get("target_mpn"):
+                need(spec["target_mpn"].strip().upper() == mcu["mpn"].strip().upper(), "偏离已批准订购型号")
+            if spec.get("target_series"):
+                need(chips.series(spec["target_series"]) == chips.series(mcu["mpn"]), "偏离已批准芯片系列")
             need(mcu.get("bare_chip") is True or (mcu.get("bare_chip") is False and prior("sensors").get("allow_module") is True), "默认裸芯片；模组需要在已批准需求中明确允许")
         candidates = rows(data, "candidates", True)
         need(len(candidates) >= 2 or bool(data.get("single_candidate_reason")), "缺候选对比或单候选原因")
@@ -178,10 +187,11 @@ def _validate_design(data, phase, project_root, upstream=None):
             number = str(link.get("package_pin"))
             need(number in pin_map and link.get("net") and pin_map[number].get("net") == link.get("net"), "外设映射的 MCU 脚/网络不一致")
             if number in assignments:
-                previous = assignments[number]
+                previous = assignments[number][0]
                 sharing = signals.get(key, {}).get("sharing")
                 need(bool(sharing) and sharing == signals.get(previous, {}).get("sharing"), "独占信号错误复用同一 MCU 引脚")
-            assignments[number] = key
+            assignments.setdefault(number, []).append(key)
+        electrical.check_pins(mcu, pins, budget, assignments, signals, sources, source_text, need)
         need(set(linked) == set(signals), "外设信号未完整分配")
         if all(integer(n) for n in counts):
             need(counts[0] >= len(assignments), "GPIO 预算小于实际分配的独立物理脚数")
@@ -190,8 +200,6 @@ def _validate_design(data, phase, project_root, upstream=None):
         mcu = approved.get("mcu", {})
         need(data.get("mcu_mpn") == mcu.get("mpn") and bool(mcu.get("mpn")), "MCU 型号与已批准方案不同")
         blocks = rows(data, "design_blocks", True)
-        required_blocks = {"power", "reset_boot", "clock", "memory", "rf", "debug", "sensors", "interfaces_protection"}
-        need(required_blocks <= {b.get("name") for b in blocks}, "基础/外围电路检查块不完整")
         for block in blocks:
             present(block, ("name", "status", "rationale"), "设计块")
             need(block.get("status") in ("required", "not_applicable"), "设计块状态无效")
@@ -212,6 +220,16 @@ def _validate_design(data, phase, project_root, upstream=None):
             supplier_ids = [sid for sid in item.get("source_ids", []) if sources.get(sid, {}).get("kind") == "lcsc"]
             need(any(catalog_match(source_text.get(sid, ""), code, mpn) for sid in supplier_ids),
                  f"嘉立创可读快照缺少同一条目的完整编号和型号: {ref} {code} / {mpn}")
+            if ref == mcu.get("ref"):
+                expected_pads = {str(p["package_pin"]).casefold() for p in approved.get("pins", [])}
+                for sid in supplier_ids:
+                    text = source_text.get(sid, "")
+                    if not catalog_match(text, code, mpn):
+                        continue
+                    pads = re.findall(r"^pad (\S+)  ", text, re.MULTILINE)
+                    if pads:
+                        need(set(pads) == expected_pads and len(pads) == len(expected_pads),
+                             "嘉立创 MCU 符号脚号与已批准封装不一致，检查 EP 和隐藏脚")
         components = {}
         actual = {}
         for comp in rows(data, "components", True):
@@ -267,6 +285,7 @@ def _validate_design(data, phase, project_root, upstream=None):
         expected_mcu = {(mcu.get("ref"), str(p["package_pin"])): p.get("net") for p in approved.get("pins", [])}
         actual_mcu = {k: v for k, v in actual.items() if k[0] == mcu.get("ref")}
         need(actual_mcu == expected_mcu and bool(expected_mcu), "MCU 全部引脚/网络与已批准引脚方案不一致")
+        electrical.check_circuit(approved, blocks, components, bom, prior("sensors").get("sensors"), need)
         represented = {}
         seen_nets = set()
         for net in rows(data, "nets", True):
@@ -282,4 +301,4 @@ def _validate_design(data, phase, project_root, upstream=None):
         need(represented == {k: v for k, v in actual.items() if v is not None}, "网表未覆盖全部非 NC 端点或错误包含 NC")
     else:
         need(False, "未知设计校验阶段")
-    return {"ready_for_review": not errors, "errors": errors, "checks": "结构、证据文件 hash 与内部连接一致性；不证明来源真实性/电气正确性"}
+    return {"ready_for_review": not errors, "errors": errors, "checks": "结构、证据文件 hash、引脚角色与连接一致性；不证明来源真实性/电气正确性"}

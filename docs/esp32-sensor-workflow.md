@@ -47,7 +47,22 @@ Skill 原文件位于 `skills/esp32-sensor-design/SKILL.md`，还安装到了用
 
 ## 资料与嘉立创编号如何核对
 
-在工作台打开嘉立创 EDA 面板，输入关键词后选择查询或下载。也可直接发送下列命令。用户主动发送的命令立即执行，无需模型。硬件角色调用 `parts.search` 或 `datasheet.fetch` 时逐次请求审核。旧工作区保留原配置，可在 config/agents.json 的 hardware.tools 添加这两个工具并新建运行。
+### 按系列与订购型号执行
+
+`/chips` 或工作台的“ESP32 全系目录”可离线查看[乐鑫目录](https://www.espressif.com/products/socs)快照。新硬件角色可用 `chips.list`。目录中的 Sample、EOL 状态保留原标记，GPIO 数值是目录总量，设计时需扣除被占用和受限的引脚。系列手册可能只适用于某些修订版，务必检查型号表、封装、勘误和参考设计。
+
+| 选择 | 自动手册 |
+| --- | --- |
+| ESP32、ESP32-PICO、S2、S3、S3-PICO-1、S31 | 分别关联各自手册 |
+| C2、C3、C5、C6、C61 | C2 使用 ESP8684，ESP8685 使用独立手册，其他按型号匹配 |
+| H2、P4 | 各自的系列手册 |
+| H4、H21、E22 和未核实的型号 | 导入对应厂商原文，缺证据时暂停审核 |
+
+例如输入 `/chips ESP32-C6`，再输入 `/datasheet ESP32-C6FH4`，用 `/search ESP32-C6FH4` 定位型号。A 阶段可锁定 target_series 或 target_mpn。B 阶段检查型号原文、脚位用途与 required_blocks。C 阶段将每个必需块的 refs、nets 与真实端点核对。旧记录保留，缺少新增字段的旧方案需要按[交付结构](../skills/esp32-sensor-design/references/deliverables.md)重新生成和审核。工作流在创建时保存指令快照，升级后请新建运行。电气检查依赖申报的引脚角色，无法验证所有电压、时序、模拟和射频指标。
+
+验证范围为 53 个料号的合成流程测试、14 份实际手册的解析，以及 ESP32-S3 独立符号 57 脚的嘉立创网表回读。独立符号测试每脚只接唯一测试标签，未验证完整硬件系统。
+
+在工作台打开嘉立创 EDA 面板，输入关键词后选择查询或下载。也可直接发送下列命令。用户主动发送的命令立即执行，无需模型。硬件角色调用 `parts.search` 或 `datasheet.fetch` 时逐次请求审核。旧工作区保留原配置，可在 config/agents.json 的 hardware.tools 添加这两个工具以及 `chips.list` 并新建运行。
 
 - `/parts ESP32-S3` 在在线或半离线模式下通过嘉立创专业版 CLI 查询，每页最多 5 条。用 `/parts --page 2 ESP32-S3` 翻页，或用 `/parts C2913192` 精确回查。查询词会发给器件库，请只输入型号或规格。逐项以 C 编号回查，带受支持目录链接的记录在项目中保存 JSON 快照和可检索摘录。请核对厂家、完整型号、封装和绑定情况。结果不含库存或报价保证。
 - `/datasheet ESP32-S3` 和 `/datasheet BME280` 分别下载[乐鑫手册](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf)和[博世手册](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf)。源码运行需安装桌面依赖。仅使用预设 HTTPS 地址，不跟随重定向。最多 15 MiB、200 页、200 万字符，首页需匹配型号。原件和按页提取的文字保存在当前项目 sources 下。来源地址及内容相同的资料重复获取时复用已有索引。用 `/search humidity` 查阅页码，表格、图示和脚位需对照 PDF 原文。

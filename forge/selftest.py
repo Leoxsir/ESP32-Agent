@@ -36,8 +36,12 @@ def self_test():
         writer.write(buffer)
         buffer.seek(0)
         pdf_ok = len(PdfReader(buffer).pages) == 1
-        passed = pdf_ok and workspace_ok and run["status"] == "completed" and run["results"].get("protocol", {}).get("passed") is True
-        result = {"passed": passed, "status": run["status"], "steps": run["index"], "approvals": approvals, "error": run.get("error"), "workspace_and_editor": workspace_ok, "pdf_aes": pdf_ok}
+        from . import chips
+        selector_ok = ("ESP32-C6FH4" in session.command("/chips ESP32-C6")
+                       and chips.document_key("ESP32-C2") == "ESP8684"
+                       and chips.document_key("ESP32-S31NRV16") == "ESP32-S31")
+        passed = selector_ok and pdf_ok and workspace_ok and run["status"] == "completed" and run["results"].get("protocol", {}).get("passed") is True
+        result = {"passed": passed, "status": run["status"], "steps": run["index"], "approvals": approvals, "error": run.get("error"), "workspace_and_editor": workspace_ok, "pdf_aes": pdf_ok, "chip_selector": selector_ok}
         if getattr(__import__("sys"), "stdout", None):
             print(json.dumps(result), flush=True)
         import os
