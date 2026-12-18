@@ -3,6 +3,7 @@ import json
 from copy import deepcopy
 import threading
 from .bench import Bench
+from .repair import regression
 from .projects import Projects, stamp
 
 
@@ -17,6 +18,7 @@ def list_ports():
 class SerialConsoles:
     def __init__(self,root):
         self.previous={}
+        self.repairs={}
         self.projects=Projects(root);self.connections={};self.reserved=set();self.guard=threading.RLock()
 
     def reserve(self,project,port):
@@ -60,6 +62,13 @@ class SerialConsoles:
                 if last and last[0]==probe:
                     report["previous"]=last[1]
                 self.previous[key]=(probe,dict(status=report["status"],reason=report["reason"],log=log.name))
+                comparison=regression(self.repairs.get(key),connection.get("flash"),port,int(baud),
+                                      report,connection["bench"].events)
+                if comparison:
+                    text="# 固件回归 · "+comparison["verdict"]+"\n\n仅反映本次串口命令，需另行核对实物。\n\n```json\n"
+                    path=self.projects.archive(project,session_id,"outputs","regression.md",
+                        text+json.dumps(comparison,ensure_ascii=False,indent=2)+"\n```\n")
+                    report.update(regression=comparison["verdict"],regression_file=path.name)
                 record=dict(report,port=port,baud=int(baud),log=log.name,time=stamp())
                 self.projects.archive(project,session_id,"outputs","bench.json",json.dumps(record,ensure_ascii=False,indent=2))
             connection["bench"]=Bench(archive)

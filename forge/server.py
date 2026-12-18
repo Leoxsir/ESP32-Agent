@@ -6,7 +6,7 @@ import secrets
 import threading
 import tempfile
 from pathlib import Path
-from . import peripherals, product, wireless
+from . import peripherals, product, wireless, repair
 from .drawing import approved_results
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
@@ -83,7 +83,7 @@ def create_server(root, port=8765):
                 run=engine.store.get(match.group(1))
                 if run['project']==project and run['results'].get('pins_review',{}).get('human_reviewed'):
                     pins=run['results']['mcu_pins']['deliverable']
-                    data.update(chip=pins['mcu']['mpn'],approved=True,pins=pins['pins'],run_id=run['id'])
+                    data.update(chip=pins['mcu']['mpn'],approved=True,pins=pins['pins'],run_id=run['id'],revision=run["revision"])
                     if run['results'].get('schematic_review',{}).get('human_reviewed'):
                         circuit=run['results']['circuit']['deliverable']
                         data.update(components=circuit['components'],nets=circuit['nets'])
@@ -281,7 +281,7 @@ def create_server(root, port=8765):
                             result=editor.ai_draft(project,session_id,data.get('path'),data.get('code'),data.get('instruction'),data.get('provider','mock'))
                             import uuid
                             session=ChatSession(engine.root,data.get('provider','mock'),project,session_id)
-                            session.timeline.extend([dict(id=uuid.uuid4().hex,role='user',content='修改固件 '+str(data.get('path'))+'：'+data.get('instruction',''),time=now()),dict(id=uuid.uuid4().hex,role='assistant',content='代码草稿已放入右侧编辑器，保存后写入源码。\n'+result['summary'],time=now())])
+                            session.timeline.extend([dict(id=uuid.uuid4().hex,role='user',content='修改固件 '+str(data.get('path'))+'：'+data.get('instruction',''),time=now()),dict(id=uuid.uuid4().hex,role='assistant',content='已生成代码差异，采纳草稿并保存后才写入源码。\n'+result['summary'],time=now())])
                             session.save()
                             self.send_data(result)
                         finally:
@@ -297,7 +297,12 @@ def create_server(root, port=8765):
                     elif action=='terminal':
                         self.send_data(terminals.start(project,session_id,data.get('command')))
                     elif action=='serial':
-                        if data.get('action') in ('diagnose','review'):
+                        if data.get('action')=='repair':
+                            with engine.locked():
+                                source=editor.read(project,data.get("path") or "firmware/main/main.c")
+                                result=repair.apply(editor,serials,project,session_id,source,design_data(project),data)
+                            self.send_data(result)
+                        elif data.get('action') in ('diagnose','review'):
                             evidence=serials.evidence(project,session_id,data.get("connection"))
                             source=editor.read(project,data.get("path") or "firmware/main/main.c")
                             design=design_data(project)
@@ -317,6 +322,10 @@ def create_server(root, port=8765):
                             else:
                                 projects.archive(project,session_id,"outputs","diagnosis.json",
                                                  json.dumps(report,ensure_ascii=False,indent=2))
+                                _,record=projects.conversation(project,session_id)
+                                plan=repair.preview(source,design,evidence,record.get("run_id"))
+                                if plan:
+                                    report["repair"]={k:plan[k] for k in ("target","diff","token")}
                                 self.send_data(report)
                         elif data.get('action')=='verify':
                             self.send_data(serials.verify(project,session_id,data))

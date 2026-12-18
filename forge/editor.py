@@ -1,4 +1,5 @@
 """Firmware editor: optimistic file revisions and AI drafts, never auto-execute code."""
+import difflib
 import hashlib
 import json
 from .projects import Projects
@@ -37,7 +38,7 @@ class Editor:
                 raise ValueError('文件已经发生变化，请重新载入并合并，未覆盖磁盘代码')
             self.projects.archive(project,session_id,'outputs','before_'+path.replace('/','_'),original['code'])
             file=self.path(project,path)
-            temp=file.with_name(file.name+'.forge-tmp');temp.write_text(code,encoding='utf-8');temp.replace(file)
+            temp=file.with_name(file.name+'.forge-tmp');temp.write_bytes(code.encode('utf-8'));temp.replace(file)
             self.projects.archive(project,session_id,'outputs','saved_'+path.replace('/','_'),code)
         return self.read(project,path)
 
@@ -67,4 +68,5 @@ class Editor:
             except (ValueError,KeyError,TypeError):
                 raise ValueError('AI 未返回有效代码草稿，原文件未变') from None
         self.projects.archive(project,session_id,'ai_outputs','firmware-draft.md','# 固件草稿\n\n'+summary+'\n\n```\n'+output+'\n```\n')
-        return dict(code=output,summary=summary,path=path,saved=False)
+        diff="\n".join(difflib.unified_diff(code.splitlines(),output.splitlines(),path,path,n=2,lineterm=""))
+        return dict(code=output,summary=summary,path=path,saved=False,diff=diff)

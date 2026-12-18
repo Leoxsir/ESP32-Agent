@@ -57,3 +57,10 @@
 #product-control{background:#f4f7fa;padding:14px;border-radius:10px;margin-top:12px}
 #product-live,#product-message{white-space:pre-wrap;color:#23518e;line-height:1.6}
 #product-dialog footer{flex-wrap:wrap;gap:6px}
+
+#repair-panel{background:#edf7f4;border:1px solid #c2dfd4;border-radius:10px;padding:14px;margin:12px 0;color:#155747}
+#draft-preview{width:min(850px,94vw);overflow-wrap:anywhere}
+.patch{background:#172434;color:#dbe5ef;padding:12px;border-radius:8px;line-height:1.65;max-height:42vh;overflow:auto;text-align:left;white-space:pre}
+.patch span{display:block;min-height:1.65em}
+.patch .add{color:#92e5b0;background:#204139}
+.patch .remove{color:#ffc2b8;background:#492f38}

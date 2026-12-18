@@ -193,8 +193,12 @@ class NativeIDF:
                     raise RuntimeError("下载命令已结束，但构建镜像有变化，请核查设备与日志")
                 elif data.get("monitor") is True:
                     try:
-                        self.serials.connect(project,session,port,int(data.get("baud",115200)))
-                        result["monitor"]=True
+                        with self.serials.guard:
+                            self.serials.connect(project,session,port,int(data.get("baud",115200)))
+                            connection=self.serials.connections.get(project)
+                            if connection:
+                                connection["flash"]=dict(result)
+                        result.update(monitor=True,baud=int(data.get("baud",115200)))
                     except (OSError,ValueError,RuntimeError) as exc:
                         result["monitor_error"]=str(exc)
                 self.projects.archive(project,session,"outputs","idf-"+action+".json",

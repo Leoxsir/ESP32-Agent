@@ -85,7 +85,19 @@ def diagnose(snapshot, design, source):
         if product["stale"]:
             findings.append("周期采集超时，核对串口、轮间等待和设备运行状态。")
         for slot,rc in product["errors"].items():
-            findings.append(f"通道 {slot} 采集错误 {rc}，请按 product.json 核对接线和器件地址。")
+            config=(bench.get("test") or {}).get("config",{})
+            channel=None
+            if (config.get("id")==product.get("plan") and config.get("target")==product.get("target")
+                    and design.get("approved") and config.get("run")==design.get("run_id")
+                    and config.get("revision")==design.get("revision")):
+                channel=next((c for c in config.get("channels",[]) if str(c["slot"])==str(slot)),None)
+            if channel:
+                pins="、".join("GPIO"+str(n) for n in channel["gpios"])
+                detail={2:"检查输入电平与上下拉",3:"检查 ADC 通道与输入范围",
+                        7:"核对 SDA、SCL、上拉和地址 0x%02X"%(channel.get("address") or 0)}
+                findings.append(f"通道 {slot} · {channel['ref']} · {pins} 采集错误 {rc}，{detail[channel['mode']]}。")
+            else:
+                findings.append(f"通道 {slot} 采集错误 {rc}，请按 product.json 核对接线和器件地址。")
     if bench["stale"]:
         findings.append("超过 3 秒没有自检遥测，检查复位记录、串口参数及固件类型。")
     if design.get("approved") and bench["sample"]:

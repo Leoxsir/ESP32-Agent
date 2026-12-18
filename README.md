@@ -2,7 +2,7 @@
 
 **面向个人硬件开发者的本地研发工作台。** 从一段需求开始，逐步确认传感器、ESP32 裸芯片和引脚，再整理外围电路、BOM、固件草稿与上位机协议。每一步保留可回看的输入、输出和人工审核记录。
 
-[快速开始](#立即运行) · [可复现案例](#可复现案例) · [工作台指南](docs/workbench.md) · [图形化上位机](docs/workbench.md#graphical-host) · [无线采集](docs/workbench.md#wireless) · [多设备运维](docs/workbench.md#fleet) · [传感器设计](docs/esp32-sensor-workflow.md) · [架构说明](docs/architecture.md) · [集成计划](docs/integrations.md) · [提交历史](https://github.com/Leoxsir/ESP32-Agent/commits/main/)
+[快速开始](#立即运行) · [可复现案例](#可复现案例) · [工作台指南](docs/workbench.md) · [图形化上位机](docs/workbench.md#graphical-host) · [无线采集](docs/workbench.md#wireless) · [多设备运维](docs/workbench.md#fleet) · [故障修正与回归](docs/workbench.md#repair) · [传感器设计](docs/esp32-sensor-workflow.md) · [架构说明](docs/architecture.md) · [集成计划](docs/integrations.md) · [提交历史](https://github.com/Leoxsir/ESP32-Agent/commits/main/)
 
 ![白色三栏工作台，左侧为项目，中间为对话和终端，右侧为功能仿真和固件编辑器](docs/workbench-white-preview.jpg)
 
@@ -13,6 +13,7 @@
 | 第一次体验 | 选择 Mock 与 `full-stack`，在对话中输入 `/run 设计环境采集节点` | 两次人工确认后查看八个阶段和离线协议结果 |
 | 已有数据手册 | 配置模型，登记资料来源，输入 `/design 设计一个温湿度采集节点，使用 I²C 并预留调试接口` | 分三次确认外设、引脚和完整连接表。缺少证据时先补资料并修订 |
 | 对比固件节拍 | 打开 [默认工程](projects/demo/firmware/main/main.c) 和 [环境采集工程](projects/p_20261102_164521_328f11/firmware/main/main.c) | 示例循环延时分别为 1000 ms 和 500 ms，遥测内容为运行时间 |
+| 排查板卡异常 | 串口监视器 → 功能验证 → 诊断 → [查看修改与复测流程](docs/workbench.md#repair) | 对照已审核网络、预览差异、备份和保存，按实际下载记录核对回归条件 |
 | 管理多块板卡 | 解压采集应用的 product.zip，按 [操作指南](examples/product/FLEET.md) 登记设备并运行 `python3 fleet.py monitor` | 查看状态、历史曲线及维护记录，另可在终端预检 Wi-Fi 分批升级 |
 | 验证上位机 | 运行 [协议检查](projects/demo/host/check_contract.py) 与 [离线回放](projects/demo/host/monitor.py) | 查看帧类型、序号、时间戳和异常输入处理 |
 
@@ -197,7 +198,7 @@ docs/roadmap.md         下一阶段的落地顺序与验收条件
 - 已实现：本地工作台、六角色调度、三种 API 协议适配、每角色模型路由、JSON 动作循环、工具白名单、审核/拒绝/续跑、SQLite 事件、产物归档、跨平台项目执行互斥、终端对话、原生桌面窗口、离线协议检查、串口采集与回放。
 - 示例：ESP-IDF 发送 hello 和 uptime telemetry，上位机命令行具备编解码、异常帧处理和真实串口读取入口。独立[板卡自检固件](examples/bringup/main/main.c)支持带序号的应答和心跳，传感器命令需项目自行实现。
 - 待接入：射频与差分布线、生产验证、实板烧录验证、JTAG、逻辑分析仪、SCPI、MCP 客户端、知识库检索。
-- 当前角色只生成方案/代码草稿并可写入 `artifacts/` 新文件，不能直接覆盖源代码。下一阶段用独立补丁审查流程接入源码修改。
+- 当前角色只生成方案/代码草稿并可写入 `artifacts/` 新文件，不能直接覆盖源代码。固件编辑器支持预览差异、采纳草稿和手动保存。
 - 当前服务限定回环地址与同源请求，适合单人本机使用。白名单命令仍是本机进程，不是 OS 沙箱；只添加你信任的工具和任务。暂不提供多用户、远程访问、费用预算/定价或强实时采样服务。
 
 ## 验证
@@ -221,6 +222,8 @@ python3 projects/demo/host/monitor.py
 同步约定见 [AGENTS.md](AGENTS.md)。本机 Codex 通过 GitHub 连接器同步，提交说明中的 `Local-Commit` 对应原始本地提交，发布前逐一比对文件树摘要，克隆仓库不会自动启用后台同步。运行数据、导入资料与打包结果留在本机。遇到远端分叉、验证失败或凭据不可用时暂停推送，保留本地改动。
 
 ### 近期更新
+
+- **2026-12-17**　第二十阶段加入[GPIO 修正与固件回归](docs/workbench.md#repair)。串口错误可关联采集配置与器件，AI 草稿先展示差异。针对已审核网络的明确 GPIO 宏冲突，可确认保存并在下载后生成命令复测报告。174 项测试通过，使用虚拟串口和模拟下载记录，尚未实板验证。
 
 - **2026-12-17**　第十九阶段加入[多设备运维](docs/workbench.md#fleet)。串口、Wi-Fi、BLE 板卡可统一监测，按设备保存读数和报警。Wi-Fi 分批升级默认仅预检，遇到失败暂停。168 项测试通过，已用模拟数据和虚拟串口验证，尚未实板升级。
 

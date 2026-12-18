@@ -431,7 +431,35 @@ $('#code-reload').onclick=()=>loadCode(state.code?.path).catch(showError);
 async function saveCode(){if(!state.code)return;clearError();const project=state.project,path=state.code.path;const data=await api(projectURL('code'),{session_id:state.conversation.id,path:state.code.path,code:$('#code-editor').value,base_sha256:state.code.sha256});if(project!==state.project||path!==state.code?.path)return;state.code={...data,dirty:false};state.codeCache.set(state.project+':'+data.path,state.code);updateCodeState();const period=bench.useCodeTiming(data.code);setPeriodOption(period);await refreshAttachments();}
 $('#code-save').onclick=()=>saveCode().catch(showError);
 $('#code-ai-open').onclick=()=>modal('code-ai-dialog');
-async function generateCodeDraft(instruction){if(!instruction.trim()||!state.code||state.busy)return;setBusy(true,'AI 正在生成固件修改草稿…');clearError();try{const project=state.project,path=state.code.path;const result=await api(projectURL('code-draft'),{session_id:state.conversation.id,path,code:$('#code-editor').value,instruction,provider:$('#provider').value});if(project===state.project&&state.code?.path===path){$('#code-editor').value=result.code;state.code.code=result.code;state.code.dirty=true;cacheCode();updateCodeState();updateLineNumbers();}$('#code-ai-dialog').close();$('#code-instruction').value='';$('#activity-label').textContent=result.summary;await refreshAttachments();}finally{setBusy(false);}}
+function renderPatch(el,diff){
+  el.replaceChildren();
+  for(const line of diff.split('\n')){
+    const cls=line.startsWith('+')?'add':line.startsWith('-')?'remove':'';
+    el.append(node('span',line,cls));
+  }
+}
+async function generateCodeDraft(instruction){
+  if(!instruction.trim()||!state.code||state.busy)return;
+  setBusy(true,'AI 正在生成固件修改草稿…');clearError();
+  try{
+    const project=state.project,session_id=state.conversation.id,code=state.code,base=$('#code-editor').value;
+    const valid=()=>project===state.project&&session_id===state.conversation?.id&&code===state.code&&base===$('#code-editor').value;
+    const result=await api(projectURL('code-draft'),{session_id,path:code.path,code:base,instruction,provider:$('#provider').value});
+    if(!valid())throw Error('编辑内容或会话已变化，草稿仅归档。');
+    $('#code-ai-dialog').close();
+    $('#draft-summary').textContent=result.summary;
+    renderPatch($('#draft-diff'),result.diff||'没有可见的行差异');
+    $('#draft-accept').disabled=!result.diff;
+    $('#draft-accept').onclick=()=>{
+      $('#draft-preview').close();
+      if(!valid())return showError(Error('内容已变化，请重新生成草稿。'));
+      $('#code-editor').value=result.code;
+      $('#code-editor').dispatchEvent(new Event('input'));
+      $('#code-instruction').value='';
+    };
+    modal('draft-preview');await refreshAttachments();
+  }finally{setBusy(false);}
+}
 $('#code-ai-submit').onclick=()=>generateCodeDraft($('#code-instruction').value).catch(showError);
 
 function logFor(map){return map.get(state.project)||'';}
@@ -650,7 +678,7 @@ async function idfRun(action){
   if(kind==='firmware'&&(state.code?.dirty||[...state.codeCache].some(([k,v])=>k.startsWith(project+':')&&v.dirty)))throw Error('请先保存固件编辑器中的修改。');
   const build=idfBuilds.get(project);
   if(action==='flash'&&!confirm('确认写入 '+target+' · '+port+'？\n固件来源为 '+(kind==='bringup'?'板卡自检':kind==='peripherals'?'外设验收':kind==='product'?'业务固件（'+(selectedProduct()?.options.transport||'serial')+'，上电后自动采集）':'当前项目')+'。请核对实际芯片和端口，现有固件和分区数据可能被覆盖。'))return;
-  const job=await api(projectURL(['peripherals','product'].includes(kind)?'peripherals':'idf'),{...(kind==='product'?selectedProduct():{}),action,session_id,kind,target,port,token:activePlan?.token,confirm:build?.id,monitor:$('#idf-monitor').checked,baud:115200});
+  const job=await api(projectURL(['peripherals','product'].includes(kind)?'peripherals':'idf'),{...(kind==='product'?selectedProduct():{}),action,session_id,kind,target,port,token:activePlan?.token,confirm:build?.id,monitor:$('#idf-monitor').checked,baud:kind==='firmware'?Number($('#serial-baud').value):115200});
   if(action==='build')idfBuilds.delete(project);
   state.terminalJobs.set(project,{id:job.id,cursor:0,done:false,idf:true});
   $('#idf-dialog').close();
@@ -668,7 +696,7 @@ function idfCompleted(project,job){
   if(result.monitor_error)appendLog(state.terminalLogs,'[下载成功，串口未连接] '+result.monitor_error+'\n');
   if(result.monitor){
     state.terminalTab='serial';state.virtualConnected=false;state.serialCursor.set(project,0);
-    $('#serial-baud').value='115200';refreshPorts().catch(showError);
+    $('#serial-baud').value=String(result.baud||115200);refreshPorts().catch(showError);
   }
   idfState();
 }
@@ -717,6 +745,38 @@ $('#diagnose').onclick=async()=>{
     const dialog=$('#diagnosis-dialog');
     const review=$('#diagnosis-review'),answer=$('#diagnosis-answer');
     const stale=()=>code!==state.code||code.dirty||code.sha256!==report.sha256||session_id!==state.conversation?.id;
+    const patch=report.repair,apply=$('#repair-apply'),info=$('#repair-info');
+    $('#repair-panel').hidden=!patch;
+    let saved=false;
+    if(!patch&&mapping.some(p=>p.mismatch)){
+      group('人工核对',['未生成自动修正。请确认当前会话、审核版本、固件类型及宏定义是否唯一，等待验证结束后再诊断。']);
+    }
+    if(patch){
+      renderPatch($('#repair-diff'),patch.diff);
+      info.textContent=patch.target+' · 请核实总线和板卡版本。保存时备份原文件，不会自动烧录。'+
+        (test?.mode==='match'?'已记录自定义命令基线。':'建议先做一次自定义命令验证，保留修复前基线。');
+      apply.disabled=stale();
+      apply.onclick=async()=>{
+        if(stale()||connection!==lastConnections.get(project))return void(info.textContent='上下文已变化，请重新诊断。');
+        if(!confirm('确认将以上 GPIO 差异写入 '+file+'？原文件将备份到当前会话。'))return;
+        apply.disabled=true;
+        try{
+          const result=await api(projectURL('serial'),{action:'repair',session_id,connection,path:file,confirm:patch.token});
+          idfBuilds.delete(project);
+          if(stale()||project!==state.project)return void(info.textContent='已写入磁盘，请重新加载后核对。');
+          saved=true;
+          state.code={...result.saved,dirty:false};
+          state.codeCache.set(project+':'+file,state.code);
+          $('#code-editor').value=result.saved.code;
+          updateCodeState();updateLineNumbers();
+          review.disabled=true;$('#diagnosis-draft').disabled=true;
+          info.textContent='已归档 '+result.file+'。请编译当前项目，断开监视器后下载，勾选下载后连接串口，再复测相同命令。';
+          apply.textContent='已保存 · 待验证';
+          await refreshAttachments();
+        }catch(e){info.textContent=e.message;}
+      };
+      apply.textContent='确认差异并保存';
+    }
     let advice='';
     review.disabled=stale()||state.busy;
     answer.textContent='';
@@ -747,7 +807,16 @@ $('#diagnose').onclick=async()=>{
     };
     $('#diagnosis-retry').disabled=$('#bench-open').disabled;
     $('#diagnosis-retry').onclick=()=>{dialog.close();$('#bench-open').click();};
-    $('#diagnosis-build').onclick=()=>{dialog.close();$('#idf-open').click();};
+    $('#diagnosis-build').onclick=async()=>{
+      dialog.close();
+      try{
+        await idfOpen();
+        if(saved&&project===state.project){
+          $('#idf-kind').value='firmware';$('#idf-target').value=patch.target;
+          $('#idf-monitor').checked=true;idfState();
+        }
+      }catch(e){showError(e);}
+    };
     modal('diagnosis-dialog');
   }catch(error){showError(error);}
 };
@@ -809,7 +878,7 @@ async function pollSerial(){
         p.slot!==undefined?'通道 '+p.slot:'',value,p.recovered?'已恢复':'',p.stale?'遥测超时':''].filter(Boolean).join(' · ');
   }
   $('#bench-status').dataset.state=t?.status||'';
-  $('#bench-status').textContent=t?comparison(t):'';
+  $('#bench-status').textContent=t?.regression?'回归报告 · '+t.regression:t?comparison(t):'';
 }
 const bench=new FunctionalBench(text=>{if(state.project&&state.virtualConnected)appendLog(state.serialLogs,text);});
 async function loadDesign(){if(!state.project)return;const project=state.project;const data=await api(projectURL('design'));if(project!==state.project)return;const changed=!state.design||state.design.chip!==data.chip||state.design.run_id!==data.run_id||state.design.approved!==data.approved;state.design=data;if(changed){bench.setDesign(data);$('#sim-run').textContent='▶ 运行';}$('#sim-chip').textContent=data.chip;$('#sim-source').textContent=data.approved?'已确认引脚 · 虚拟外设试验台':'演示连接 · 尚无已确认引脚';}

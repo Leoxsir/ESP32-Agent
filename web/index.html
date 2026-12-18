@@ -100,7 +100,7 @@
     </div>
     <p id="idf-build-info"></p>
     <label>烧录端口<select id="idf-port"></select></label>
-    <label class="idf-check"><input id="idf-monitor" type="checkbox" checked> 下载成功后打开串口监视器（115200）</label>
+    <label class="idf-check"><input id="idf-monitor" type="checkbox" checked> 下载成功后打开串口监视器（当前项目沿用串口栏波特率，其他固件为 115200）</label>
     <p>编译会执行项目构建脚本，请使用可信 SDK 和源码。下载将写入引导程序、分区表和应用，可能覆盖现有数据。请先断开串口。</p>
     <p id="idf-error" role="alert"></p>
     <div class="idf-pair"><button id="idf-build" class="primary" disabled>编译</button><button id="idf-flash" class="primary" disabled>下载到板卡</button></div>
@@ -111,6 +111,12 @@
   <p id="diagnosis-context"></p>
   <section id="diagnosis-body"></section>
   <p>本次连接的历史提示会保留至断开。报告已归档。请先确认板卡版本和实际烧录的固件，再修改代码。</p>
+  <section id="repair-panel" hidden>
+    <strong>按已审核网络修正 GPIO</strong>
+    <pre class="patch" id="repair-diff"></pre>
+    <p id="repair-info"></p>
+    <button class="small-button primary" id="repair-apply">确认差异并保存</button>
+  </section>
   <div id="diagnosis-answer" role="status"></div>
   <footer><button class="small-button" id="diagnosis-review">AI 分析</button>
     <button class="small-button" id="diagnosis-retry">复测设置</button>
@@ -170,5 +176,11 @@
 <dialog id="upload-dialog"><header><h2>上传资料</h2><button data-close="upload-dialog" class="icon-button">×</button></header><p>原文件保存在当前对话的 uploads 文件夹，可读内容会随对话提供给 AI。</p><label class="drop-zone">选择文件（每个最多 15MB）<input id="upload-files" type="file" multiple></label><details><summary>登记为设计依据（可选）</summary><div class="form-grid"><label>原始 HTTPS 来源<input id="upload-url" type="url" placeholder="官方数据手册或嘉立创目录地址"></label><label>来源类型<select id="upload-kind"><option value="manufacturer">制造商官方资料</option><option value="lcsc">嘉立创 / LCSC 目录</option><option value="library">符号 / 封装库</option></select></label><label>页码或条目定位<input id="upload-locator" placeholder="例如：第 12 页，引脚定义表"></label></div></details><footer><span id="upload-state"></span><button id="upload-submit" class="small-button primary">上传并归档</button></footer></dialog>
 <dialog id="files-dialog" class="wide-dialog"><header><h2>当前对话的资料与输出</h2><button data-close="files-dialog" class="icon-button">×</button></header><p id="conversation-folder" class="folder-path"></p><div class="file-filter"><button data-file-area="all" class="small-button active">全部</button><button data-file-area="uploads" class="small-button">上传资料</button><button data-file-area="ai_outputs" class="small-button">AI 输出</button><button data-file-area="outputs" class="small-button">最终输出</button></div><div id="file-list"></div></dialog>
 <dialog id="document-dialog" class="wide-dialog"><header><h2 id="document-title">文档</h2><button data-close="document-dialog" class="icon-button">×</button></header><article id="document-body" class="markdown"></article></dialog>
+<dialog id="draft-preview">
+  <header><h2>固件草稿差异</h2><button data-close="draft-preview" class="icon-button">×</button></header>
+  <p id="draft-summary"></p><pre class="patch" id="draft-diff"></pre>
+  <footer><button data-close="draft-preview" class="small-button">保留原文</button>
+  <button id="draft-accept" class="small-button primary">采纳到编辑器，暂不保存</button></footer>
+</dialog>
 <dialog id="code-ai-dialog"><header><h2>AI 修改固件</h2><button data-close="code-ai-dialog" class="icon-button">×</button></header><p>结合当前代码与已确认引脚生成可编辑草稿，点击“保存”后写入文件。</p><label>修改需求<textarea id="code-instruction" rows="5" placeholder="例如：增加串口命令处理，保留现有日志协议…"></textarea></label><footer><button id="code-ai-submit" class="small-button primary">生成代码草稿</button></footer></dialog>
 </body></html>
