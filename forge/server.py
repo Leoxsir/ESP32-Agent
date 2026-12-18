@@ -14,6 +14,7 @@ from .projects import Projects, now
 from .editor import Editor
 from .terminal import Terminals
 from .idf import NativeIDF
+from .diagnostics import diagnose, review
 from .serial_console import SerialConsoles, list_ports
 
 
@@ -224,7 +225,28 @@ def create_server(root, port=8765):
                     elif action=='terminal':
                         self.send_data(terminals.start(project,session_id,data.get('command')))
                     elif action=='serial':
-                        if data.get('action')=='verify':
+                        if data.get('action') in ('diagnose','review'):
+                            evidence=serials.evidence(project,session_id,data.get("connection"))
+                            source=editor.read(project,data.get("path") or "firmware/main/main.c")
+                            design=design_data(project)
+                            report=diagnose(evidence,design,source)
+                            if data['action']=='review':
+                                if source["sha256"]!=data.get("sha256") or report["design"]!=data.get("design"):
+                                    raise ValueError("源码或引脚方案已变化，请重新诊断")
+                                reserve('diagnosis')
+                                try:
+                                    answer=review(engine.root,data.get("provider"),report,source,design)
+                                    projects.archive(project,session_id,"ai_outputs","diagnosis.md",
+                                                     "# 板卡诊断 · "+source["sha256"][:8]+"\n\n"+answer)
+                                    self.send_data(dict(answer=answer))
+                                finally:
+                                    with guard:
+                                        jobs.discard("diagnosis")
+                            else:
+                                projects.archive(project,session_id,"outputs","diagnosis.json",
+                                                 json.dumps(report,ensure_ascii=False,indent=2))
+                                self.send_data(report)
+                        elif data.get('action')=='verify':
                             self.send_data(serials.verify(project,session_id,data))
                         elif data.get('action')=='connect':
                             self.send_data(serials.connect(project,session_id,data.get('port'),data.get('baud',115200)))

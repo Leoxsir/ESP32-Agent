@@ -34,3 +34,10 @@
 .serial-toolbar>*{flex-shrink:0}
 #serial-port{max-width:160px}
 .terminal-panel:has(#bench-strip:not([hidden])):not(.collapsed){height:min(285px,40vh)}
+#diagnosis-dialog{width:min(640px,94vw);max-height:88vh;overflow:auto;overflow-wrap:anywhere}
+#diagnosis-context{font-size:12px;color:#526378}
+#diagnosis-body{padding:16px;background:#f4f7fa;border-radius:10px;line-height:1.6}
+#diagnosis-body strong{display:block;color:#214670}
+#diagnosis-body p{margin:5px 0 10px;color:#29374a}
+#diagnosis-dialog footer{flex-wrap:wrap;gap:6px}
+#diagnosis-answer{white-space:pre-wrap;line-height:1.65;max-height:32vh;overflow:auto}

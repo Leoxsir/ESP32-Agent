@@ -1,5 +1,6 @@
 """Explicit user-selected serial connections; no port is opened by enumeration."""
 import json
+from copy import deepcopy
 import threading
 from .bench import Bench
 from .projects import Projects, stamp
@@ -15,6 +16,7 @@ def list_ports():
 
 class SerialConsoles:
     def __init__(self,root):
+        self.previous={}
         self.projects=Projects(root);self.connections={};self.reserved=set();self.guard=threading.RLock()
 
     def reserve(self,project,port):
@@ -49,6 +51,14 @@ class SerialConsoles:
             device=serial.Serial(port,int(baud),timeout=.15,write_timeout=1)
             connection=dict(project=project,session_id=session_id,port=port,baud=int(baud),device=device,output='',base=0,stop=threading.Event(),log=log,error=None)
             def archive(report):
+                # Called while holding guard. Only compare consecutive identical probes.
+                key=(project,session_id)
+                probe=(port,int(baud),report["mode"],report["target"] if report["mode"]=="selftest"
+                       else (report["command"],report["expected"]))
+                last=self.previous.get(key)
+                if last and last[0]==probe:
+                    report["previous"]=last[1]
+                self.previous[key]=(probe,dict(status=report["status"],reason=report["reason"],log=log.name))
                 record=dict(report,port=port,baud=int(baud),log=log.name,time=stamp())
                 self.projects.archive(project,session_id,"outputs","bench.json",json.dumps(record,ensure_ascii=False,indent=2))
             connection["bench"]=Bench(archive)
@@ -95,6 +105,14 @@ class SerialConsoles:
                 c["bench"].finish(False,"发送失败")
                 raise
             return c["bench"].snapshot()
+
+    def evidence(self,project,session,connection):
+        with self.guard:
+            c=self.connections.get(project)
+            if not c or c["log"].name!=connection or c["session_id"]!=session:
+                raise ValueError("请在当前会话选择同一串口连接")
+            return dict(connection=connection,connected=not c["stop"].is_set(),port=c["port"],
+                        baud=c["baud"],bench=deepcopy(c["bench"].snapshot()))
 
     def snapshot(self,project,after=0):
         with self.guard:

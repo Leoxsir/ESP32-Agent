@@ -163,6 +163,29 @@ class NativeTests(unittest.TestCase):
                         break
                     time.sleep(.02)
                 self.assertEqual(result["status"],"passed")
+                connection=self.serial.snapshot("demo")["connection"]
+                for session,log in (("other",connection),(self.chat.id,"old")):
+                    with self.assertRaises(ValueError):
+                        self.serial.evidence("demo",session,log)
+                snap=self.serial.evidence("demo",self.chat.id,connection)
+                self.assertNotIn("output",snap)
+                self.serial.disconnect("demo")
+                self.serial.connect("demo",self.chat.id,port)
+                self.serial.verify("demo",self.chat.id,data)
+                self.assertTrue(select.select([master],[],[],2)[0])
+                self.assertEqual(os.read(master,64),b"READ\n")
+                os.write(master,b"OK 43\n")
+                deadline=time.monotonic()+2
+                while time.monotonic()<deadline:
+                    retry=self.serial.snapshot("demo")["bench"]["test"]
+                    if retry["status"]!="running":
+                        break
+                    time.sleep(.02)
+                self.assertEqual(retry["previous"]["log"],connection)
+                self.assertEqual(retry["status"],"passed")
+                other=self.serial.verify("demo",self.chat.id,dict(data,command="OTHER"))
+                self.serial.disconnect("demo")
+                self.assertNotIn("previous",other["test"])
                 self.assertTrue(list((self.root/"projects/demo"/self.chat.directory/"outputs").glob("*bench.json")))
             finally:
                 self.serial.close()

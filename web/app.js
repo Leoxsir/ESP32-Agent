@@ -517,19 +517,85 @@ function idfCompleted(project,job){
   }
   idfState();
 }
+const lastProbe=new Map();
+function probeKey(){return JSON.stringify([state.project,state.conversation?.id,$('#serial-port').value,$('#serial-baud').value]);}
 $('#bench-open').onclick=()=>{
-  $('#bench-target').value=idfBuilds.get(state.project)?.target||$('#idf-target').value;
+  const old=lastProbe.get(probeKey());
+  $('#bench-command').value=old?.command||'';
+  $('#bench-expected').value=old?.expected||'';
+  $('#bench-target').value=idfBuilds.get(state.project)?.target||old?.target||$('#idf-target').value;
   $('#bench-error').textContent='';modal('bench-dialog');
 };
 async function verifySerial(mode){
   const port=$('#serial-port').value;
   if(!state.serialConnected||port==='SIM0')throw Error('请连接实物串口。');
-  await api(projectURL('serial'),{action:'verify',mode,port,session_id:state.conversation.id,
+  const key=probeKey(),probe={action:'verify',mode,port,session_id:state.conversation.id,
     target:$('#bench-target').value.trim().toLowerCase().replaceAll('-',''),
-    command:$('#bench-command').value,expected:$('#bench-expected').value});
+    command:$('#bench-command').value,expected:$('#bench-expected').value};
+  await api(projectURL('serial'),probe);
+  lastProbe.set(key,probe);
   $('#bench-dialog').close();await pollSerial();
 }
 for(const [id,mode] of [['self','selftest'],['match','match']])$('#bench-'+id).onclick=()=>verifySerial(mode).catch(e=>{$('#bench-error').textContent=e.message;});
+const testLabel={running:'验证中',passed:'通过',failed:'失败'};
+function comparison(test){
+  return (test.previous?'上次'+testLabel[test.previous.status]+' → 本次':'')+testLabel[test.status]+' '+(test.reason||'');
+}
+$('#diagnose').onclick=async()=>{
+  try{
+    const project=state.project,session_id=state.conversation.id,connection=lastConnections.get(project);
+    const code=state.code;
+    if(!code||code.dirty)throw Error('请先保存当前固件文件，诊断将对照已保存的代码。');
+    const report=await api(projectURL('serial'),{action:'diagnose',session_id,connection,path:code.path});
+    if(project!==state.project||session_id!==state.conversation?.id||connection!==lastConnections.get(project))return;
+    const {file,chip,findings,mapping,notes,test,sample}=report;
+    $('#diagnosis-context').textContent=[report.port,report.baud,chip||'未审核引脚',file,report.sha256.slice(0,8)].join(' · ');
+    const body=$('#diagnosis-body');body.replaceChildren();
+    function group(title,items){
+      if(items.length)body.append(node('strong',title),...items.map(item=>node('p',item)));
+    }
+    if(test)group('功能验证',[comparison(test)]);
+    if(sample)group('最近自检遥测',[sample.target+' · 运行 '+sample.uptime_ms+' ms · 可用堆 '+sample.heap_bytes+' B']);
+    group('排查建议',findings.length?findings:['当前规则未发现异常，仍需按功能逐项验证。']);
+    const pins=mapping.map(p=>'L'+p.line+' · '+p.macro+' = GPIO'+p.actual+' / '+p.net+' = GPIO'+p.expected+' '+p.refs.join('、')+(p.mismatch?' · 待核对':''));
+    group('引脚与原理图网络',[...pins,...notes]);
+    const dialog=$('#diagnosis-dialog');
+    const review=$('#diagnosis-review'),answer=$('#diagnosis-answer');
+    const stale=()=>code!==state.code||code.dirty||code.sha256!==report.sha256||session_id!==state.conversation?.id;
+    let advice='';
+    review.disabled=stale()||state.busy;
+    answer.textContent='';
+    $('#diagnosis-draft').disabled=!findings.length||stale();
+    review.onclick=async()=>{
+      const provider=$('#provider').value;
+      if(stale()||state.busy||connection!==lastConnections.get(project)){answer.textContent='状态已变化，请重新诊断。';return;}
+      if(provider==='mock'){answer.textContent='请先选择真实模型。当前仅使用本地规则。';return;}
+      if(!confirm('向所选模型 '+provider+' 发送当前已保存的源码、审核引脚和最新诊断摘要？不发送原始串口日志。'))return;
+      review.disabled=true;setBusy(true,'正在分析板卡异常…');
+      answer.textContent='正在分析…';
+      const current=review.onclick;
+      try{
+        const result=await api(projectURL('serial'),{action:'review',provider,session_id,connection,path:file,sha256:report.sha256,design:report.design});
+        if(current!==review.onclick||stale())return;
+        advice=result.answer;answer.textContent='AI 分析 · 待验证\n'+advice;
+        $('#diagnosis-draft').disabled=false;
+      }catch(error){if(current===review.onclick)answer.textContent=error.message;}
+      finally{setBusy(false);review.disabled=false;}
+    };
+    $('#diagnosis-draft').onclick=()=>{
+      dialog.close();
+      if(code!==state.code||code.dirty||session_id!==state.conversation?.id)return showError(Error('文件或会话已切换，请重新诊断。'));
+      const instruction=['根据以下本地诊断线索，分析当前源码，只修复有依据的问题，说明复测方法。硬件问题请保留为待核对项，不绕过保护，不擅自改引脚。',...findings,...pins,...notes,advice].join('\n').slice(0,10000);
+      const field=$('#code-instruction');
+      if(field.value&&!confirm('替换已有的 AI 修改需求？'))return;
+      field.value=instruction;modal('code-ai-dialog');
+    };
+    $('#diagnosis-retry').disabled=$('#bench-open').disabled;
+    $('#diagnosis-retry').onclick=()=>{dialog.close();$('#bench-open').click();};
+    $('#diagnosis-build').onclick=()=>{dialog.close();$('#idf-open').click();};
+    modal('diagnosis-dialog');
+  }catch(error){showError(error);}
+};
 async function pollSerial(){
   if(!state.project)return;
   const project=state.project;
@@ -554,11 +620,14 @@ async function pollSerial(){
     $('#serial-note').textContent=result.error||(result.connected?'已连接 '+result.port:'未连接');
   }
   const b=result.bench,s=b?.sample,t=b?.test;
+  const alerts=Object.keys(b?.events||{}).length+Number(t?.status==='failed')+Number(Boolean(b?.stale));
+  $('#diagnose').disabled=!result.connection||result.session_id!==state.conversation?.id;
+  $('#diagnose').textContent=alerts?'诊断 · '+alerts+' 项':'诊断';
   $('#bench-open').disabled=!result.connected||t?.status==='running'||result.session_id!==state.conversation?.id;
   $('#bench-strip').hidden=state.terminalTab!=='serial'||!result.connected;
   $('#bench-live').textContent=s?s.target+' · '+(s.uptime_ms/1000).toFixed(1)+' s · 堆 '+s.heap_bytes+' B · Flash '+s.flash_bytes+' B'+(b.stale?' · 遥测超时':''):'可发送命令或启动功能验证';
   $('#bench-status').dataset.state=t?.status||'';
-  $('#bench-status').textContent=t?({running:'验证中',passed:'通过',failed:'失败'}[t.status]+' '+(t.reason||'')):'';
+  $('#bench-status').textContent=t?comparison(t):'';
 }
 const bench=new FunctionalBench(text=>{if(state.project&&state.virtualConnected)appendLog(state.serialLogs,text);});
 async function loadDesign(){if(!state.project)return;const project=state.project;const data=await api(projectURL('design'));if(project!==state.project)return;const changed=!state.design||state.design.chip!==data.chip||state.design.run_id!==data.run_id||state.design.approved!==data.approved;state.design=data;if(changed){bench.setDesign(data);$('#sim-run').textContent='▶ 运行';}$('#sim-chip').textContent=data.chip;$('#sim-source').textContent=data.approved?'已确认引脚 · 虚拟外设试验台':'演示连接 · 尚无已确认引脚';}

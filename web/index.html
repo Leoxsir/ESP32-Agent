@@ -32,7 +32,7 @@
   </section>
   <section class="terminal-panel" aria-label="终端与串口">
     <header class="terminal-header"><div class="tabs"><button class="tab active" id="terminal-tab">终端</button><button class="tab" id="serial-tab">串口监视器</button><button id="idf-open" class="tab">ESP-IDF</button></div><div class="terminal-actions"><span id="terminal-cwd" title="命令在当前项目目录执行"></span><button id="terminal-stop" class="icon-button" title="停止命令" hidden>■</button><button id="terminal-clear" class="icon-button" title="清空视图">⌫</button><button id="terminal-toggle" class="icon-button" title="折叠终端">⌄</button></div></header>
-    <div id="terminal-body"><div id="serial-toolbar" class="serial-toolbar" hidden><select id="serial-port" aria-label="COM 端口"><option value="SIM0">SIM0 · 模拟串口</option></select><select id="serial-baud" aria-label="波特率"><option>115200</option><option>9600</option><option>230400</option><option>460800</option></select><button id="serial-refresh" class="icon-button" title="刷新 COM 端口">↻</button><button id="serial-connect" class="small-button" title="打开实物串口可能触发设备复位">连接</button><button class="small-button" id="bench-open" disabled>功能验证</button><span id="serial-note">未连接</span></div>
+    <div id="terminal-body"><div id="serial-toolbar" class="serial-toolbar" hidden><select id="serial-port" aria-label="COM 端口"><option value="SIM0">SIM0 · 模拟串口</option></select><select id="serial-baud" aria-label="波特率"><option>115200</option><option>9600</option><option>230400</option><option>460800</option></select><button id="serial-refresh" class="icon-button" title="刷新 COM 端口">↻</button><button id="serial-connect" class="small-button" title="打开实物串口可能触发设备复位">连接</button><button class="small-button" id="bench-open" disabled>功能验证</button><button class="small-button" id="diagnose" disabled>诊断</button><span id="serial-note">未连接</span></div>
     <div id="bench-strip" hidden><span id="bench-live"></span><strong id="bench-status" role="status"></strong></div><pre id="terminal-output" class="terminal-output">终端就绪。输入命令后按 Enter 执行。
 </pre><div class="terminal-input-row"><span id="terminal-prompt">❯</span><input id="terminal-input" aria-label="终端命令" placeholder="在项目目录运行命令…" autocomplete="off"><button id="terminal-run" class="icon-button" title="执行">↵</button></div></div>
   </section>
@@ -72,6 +72,17 @@
     <p id="idf-error" role="alert"></p>
     <div class="idf-pair"><button id="idf-build" class="primary" disabled>编译</button><button id="idf-flash" class="primary" disabled>下载到板卡</button></div>
   </div>
+</dialog>
+<dialog id="diagnosis-dialog">
+  <header><h2>板卡诊断</h2><button data-close="diagnosis-dialog" class="icon-button">×</button></header>
+  <p id="diagnosis-context"></p>
+  <section id="diagnosis-body"></section>
+  <p>本次连接的历史提示会保留至断开。报告已归档。请先确认板卡版本和实际烧录的固件，再修改代码。</p>
+  <div id="diagnosis-answer" role="status"></div>
+  <footer><button class="small-button" id="diagnosis-review">AI 分析</button>
+    <button class="small-button" id="diagnosis-retry">复测设置</button>
+    <button class="small-button" id="diagnosis-build">ESP-IDF 编译与下载</button>
+    <button class="small-button primary" id="diagnosis-draft">填写 AI 修改需求</button></footer>
 </dialog>
 <dialog id="bench-dialog">
   <header><h2>串口功能验证</h2><button data-close="bench-dialog" class="icon-button">×</button></header>

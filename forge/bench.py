@@ -2,6 +2,7 @@
 import json
 import secrets
 import time
+from .diagnostics import observe
 
 
 class Bench:
@@ -13,6 +14,7 @@ class Bench:
         self.last=None
         self.sample=None
         self.received=0
+        self.events={}
 
     def begin(self,mode,target=None,command=None,expected=None):
         if self.pending():
@@ -63,6 +65,7 @@ class Bench:
                 self.buffer=""
 
     def line(self,line):
+        observe(self.events,line)
         test=self.test
         if self.pending() and test["mode"]=="match" and line!=test["command"].strip() and test["expected"] in line:
             test.update(response=line[:512])
@@ -119,5 +122,5 @@ class Bench:
             self.finish(True,"请求应答和连续两帧遥测通过")
 
     def snapshot(self):
-        return dict(sample=self.sample,received=self.received,test=self.test,
+        return dict(events=self.events.copy(),sample=self.sample,received=self.received,test=self.test,
                     stale=self.last is not None and time.monotonic()-self.last>3)
