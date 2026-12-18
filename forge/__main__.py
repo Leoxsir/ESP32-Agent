@@ -80,7 +80,7 @@ def main():
     elif args.command == "reject":
         result = engine.reject(args.id)
     elif args.command == "resume":
-        result = engine.advance(args.id)
+        result = engine.advance(args.id, retry_model=True)
     else:
         result = engine.store.get(args.id)
     if isinstance(result, dict) and "steps" in result:

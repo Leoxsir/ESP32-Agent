@@ -45,6 +45,8 @@ def describe_run(run, include_results=False):
                   "核对后输入 /approve 继续，或 /reject 拒绝。"]
     if run.get("error"):
         lines.append("错误：" + run["error"])
+        if run.get("retryable"):
+            lines.append("输入 /resume 重试当前模型请求，之前的工具结果和审核记录会保留。")
     if run["status"] == "completed":
         if run.get("completion_boundary") == "approved_for_schematic_only":
             lines.append("三次审核完成，仅可进入后续原理图设计；当前没有绘制电路图。")
@@ -277,7 +279,7 @@ class ChatSession:
             elif command == "/reject":
                 run = self.engine.reject(run_id)
             elif command == "/resume":
-                run = self.engine.advance(run_id)
+                run = self.engine.advance(run_id, retry_model=True)
             return describe_run(run, command in ("/approve", "/resume"))
         raise ValueError("未知命令，输入 /help 查看帮助")
 

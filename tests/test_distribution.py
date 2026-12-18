@@ -4,6 +4,7 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -132,6 +133,21 @@ class DistributionTests(unittest.TestCase):
             self.assertEqual(server.engine.store.get(foreign)['status'], 'waiting_approval')
             request(url, {'project': 'demo'})
             self.assertEqual(server.engine.store.get(foreign)['status'], 'rejected')
+            with patch("forge.engine.make_provider") as factory:
+                factory.return_value.complete.side_effect = [
+                    TimeoutError("timeout"), ('{"calls":[],"deliverable":{}}', {}),
+                    ('{"calls":[],"deliverable":{}}', {})]
+                rid = json.loads(request('/api/chat', {'text':'/run timeout'}))['run_id']
+                url = '/api/runs/' + rid + '/retry'
+                with self.assertRaises(urllib.error.HTTPError):
+                    request(url, {'project': project})
+                request(url, {'project':'demo'})
+                deadline = time.monotonic() + 3
+                while server.has_active_jobs() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertEqual(server.engine.store.get(rid)['status'], 'waiting_approval')
+                with self.assertRaises(urllib.error.HTTPError):
+                    request(url, {'project':'demo'})
             config = json.loads(request('/api/config'))
             self.assertEqual(config['workspace'], str(self.root))
         finally:

@@ -8,7 +8,7 @@ const statusNames = {ready:'待执行',running:'执行中',waiting_approval:'等
 const eventNames = {'run.created':'已建立工作流','step.started':'开始阶段','model.response':'模型回复已返回',
   'model.summary':'阶段摘要','tool.result':'工具执行','step.completed':'阶段产物已归档','approval.requested':'等待你的确认',
   'approval.granted':'已确认，继续执行','approval.rejected':'本次运行已拒绝','run.completed':'工作流结束',
-  'run.failed':'执行失败','design.revised':'按修改意见重新生成'};
+  'context.reduced':'已缩短资料摘录，原文保留在工具记录中','model.retry':'重试当前模型请求','run.failed':'执行失败','design.revised':'按修改意见重新生成'};
 const projectURL = action => '/api/projects/'+encodeURIComponent(state.project)+'/'+action;
 function node(tag,text,className){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;}
 function pretty(value){return JSON.stringify(value,null,2);}
@@ -120,7 +120,7 @@ function renderRun(run,feedback,revisionStage){
   const heading=node('div',undefined,'run-heading');heading.append(node('i',undefined,'status-dot'+(run.status==='running'?' running':'')),node('span',statusNames[run.status]||run.status),node('small','工作流 '+run.id));card.append(heading);
   const steps=node('div',undefined,'step-list');run.steps.forEach((s,i)=>{const n=node('div',undefined,'step-item'+(i<run.index?' done':i===run.index?' current':''));n.append(node('span',i<run.index?'✓':String(i+1).padStart(2,'0'),'step-index'),node('span',s.title));steps.append(n);});card.append(steps);
   const activity=node('details',undefined,'activity');activity.dataset.key='activity-'+run.id;activity.open=run.status==='running';activity.append(node('summary','运行过程 · '+state.events.length+' 条阶段与工具记录'));
-  for(const event of state.events){const row=node('div',undefined,'activity-row');row.append(node('span',time(event.time),'event-time'));const tool=event.data.call?.name;const toolNames={'files.read':'读取资料','files.write':'保存产物','tasks.run':'运行检查','serial.capture':'采集串口','serial.replay':'回放日志'};row.append(node('span',event.data.summary||((eventNames[event.kind]||event.kind)+(tool?' · '+(toolNames[tool]||tool):event.data.step?' · '+event.data.step:''))));
+  for(const event of state.events){const row=node('div',undefined,'activity-row');row.append(node('span',time(event.time),'event-time'));const tool=event.data.call?.name;const toolNames={'sources.search':'检索项目资料','files.read':'读取资料','files.write':'保存产物','tasks.run':'运行检查','serial.capture':'采集串口','serial.replay':'回放日志'};row.append(node('span',event.data.summary||((eventNames[event.kind]||event.kind)+(tool?' · '+(toolNames[tool]||tool):event.data.step?' · '+event.data.step:''))));
     if(event.kind==='tool.result'||event.kind==='run.failed'){const details=node('details');details.dataset.key='event-'+event.seq;details.append(node('summary',' 查看结果'),node('pre',pretty(event.data)));row.append(details);}activity.append(row);}
   card.append(activity);
   if(run.status==='waiting_approval'&&run.pending){
@@ -138,6 +138,12 @@ function renderRun(run,feedback,revisionStage){
   }
   if(run.status==='ready'){const b=node('button','继续执行','small-button');b.onclick=()=>runAction(run,'advance').catch(showError);card.append(b);}
   if(run.error)card.append(node('p',run.error,'review-errors'));
+  if(run.status==='failed'&&run.retryable){
+    const retry=node('button','重试当前模型请求','small-button primary');
+    retry.disabled=state.busy;
+    retry.onclick=()=>runAction(run,'retry').catch(showError);
+    card.append(node('p','保留已完成阶段和工具结果。重试会再次调用原模型，可能产生费用。'),retry);
+  }
   if(run.status==='completed'){card.append(node('p',run.completion_boundary==='approved_for_schematic_only'?'三次审核完成，可进入后续原理图设计。':'本次工作流已完成，产物已按时间归档。'));
     const b=node('button','查看输出资料','small-button');b.onclick=()=>openFiles().catch(showError);card.append(b);}
   return card;

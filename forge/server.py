@@ -44,11 +44,11 @@ def create_server(root, port=8765):
                 raise ValueError('已有模型/工作流正在处理，请等待完成或暂停')
             jobs.add(name)
 
-    def start(run_id):
+    def start(run_id, retry_model=False):
         reserve(run_id)
         def work():
             try:
-                engine.advance(run_id)
+                engine.advance(run_id, retry_model=retry_model)
             except Exception as exc:
                 engine.store.event(run_id,'worker.error',{'error':str(exc)})
             finally:
@@ -254,7 +254,11 @@ def create_server(root, port=8765):
                 elif len(parts)==4 and parts[:2]==['api','runs']:
                     run_id,action=parts[2:]
                     run=engine.store.project_run(run_id, data.get('project'))
-                    if action=='advance':
+                    if action=='retry':
+                        if run['status']!='failed' or not run.get('retryable'):
+                            raise ValueError('当前没有可重试的模型请求')
+                        start(run_id, retry_model=True)
+                    elif action=='advance':
                         if run['status'] not in ('ready','running'):
                             raise ValueError('当前状态不能继续，请先审核或创建新运行')
                         start(run_id)

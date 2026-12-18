@@ -6,6 +6,8 @@ from pathlib import Path
 from unittest.mock import patch
 from forge.engine import Engine
 from forge.tools import Tools
+from forge.providers import ProviderError
+from forge.chat import ChatSession
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -105,6 +107,69 @@ class WorkflowTests(unittest.TestCase):
             r = self.engine.advance(r["id"])
             self.assertEqual(r["status"], "failed")
             self.assertFalse(any(e["kind"] == "tool.result" for e in self.engine.store.events(r["id"])))
+
+    def test_resume_provider_failure_after_approved_task(self):
+        steps = [{"id":"probe", "kind":"agent", "role":"integration", "title":"联调"}]
+        (self.root / "workflows/full-stack.json").write_text(json.dumps({"steps":steps}))
+        request = {"calls":[{"name":"tasks.run","args":{"task":"protocol_check"}}]}
+        with patch("forge.engine.make_provider") as factory:
+            complete = factory.return_value.complete
+            complete.side_effect = [(json.dumps(request), {}), ProviderError("模拟掉线"),
+                                    ('{"calls":[],"deliverable":{"ok":true}}', {})]
+            rid = self.create()["id"]
+            self.engine.advance(rid)
+            self.engine.approve(rid)
+            failed = self.engine.advance(rid)
+            self.assertTrue(failed["retryable"])
+            self.assertEqual(self.engine.advance(rid)["status"], "failed")
+            self.assertEqual(complete.call_count, 2)
+            recovered = Engine(self.root).advance(rid, retry_model=True)
+            self.assertEqual(recovered["status"], "completed")
+            self.assertNotIn("error", recovered)
+            self.assertEqual(complete.call_args_list[1].args[0], complete.call_args_list[2].args[0][:-1])
+            events = self.engine.store.events(rid)
+            self.assertEqual(sum(e["kind"] == "tool.result" for e in events), 1)
+            self.assertEqual(sum(e["kind"] == "model.retry" for e in events), 1)
+
+    def test_chat_can_resume_malformed_output_without_consuming_round(self):
+        chat = ChatSession(self.root)
+        with patch("forge.engine.make_provider") as factory:
+            factory.return_value.complete.side_effect = [
+                ("invalid", {}), ('{"calls":[],"deliverable":{}}', {}),
+                ('{"calls":[],"deliverable":{}}', {})]
+            rid = chat.send("/run test")["run_id"]
+            self.assertEqual(self.engine.store.get(rid)["round"], 0)
+            chat.send("/resume")
+            run = self.engine.store.get(rid)
+            self.assertEqual(run["status"], "waiting_approval")
+            self.assertEqual(run["index"], 2)
+            self.assertFalse(run.get("retryable"))
+
+    def test_oversized_read_keeps_audit_log_and_latest_result(self):
+        steps = [{"id":"read", "kind":"agent", "role":"hardware", "title":"资料", "context_limit":10000}]
+        (self.root / "workflows/full-stack.json").write_text(json.dumps({"steps":steps}))
+        (self.root / "projects/demo/manual.txt").write_text("测" * 12000)
+        calls = [{"name":"files.read","args":{"path":"manual.txt","limit":n}} for n in (12000, 100)]
+        with patch("forge.engine.make_provider") as factory:
+            complete = factory.return_value.complete
+            complete.side_effect = [(json.dumps({"calls":calls}), {}),
+                                    ('{"calls":[],"deliverable":{}}', {})]
+            run = self.engine.advance(self.create()["id"])
+            self.assertEqual(run["status"], "completed")
+            messages = complete.call_args.args[0]
+            self.assertIn("omitted", json.loads(messages[3]["content"])["result"])
+            self.assertEqual(json.loads(messages[4]["content"])["result"]["content"], "测" * 100)
+            events = self.engine.store.events(run["id"])
+            reads = [e["data"]["result"] for e in events if e["kind"] == "tool.result"]
+            self.assertEqual(len(reads[0]["content"]), 12000)
+
+    def test_model_retry_never_replays_interrupted_operation(self):
+        run = self.create()
+        run.update(status="failed", retryable=True, in_flight={"name":"tasks.run"})
+        self.engine.store.save(run)
+        with patch("forge.engine.make_provider") as factory:
+            self.assertEqual(self.engine.advance(run["id"], retry_model=True)["status"], "failed")
+            factory.assert_not_called()
 
     def test_workspace_lock_blocks_second_writer(self):
         with self.engine.locked():

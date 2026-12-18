@@ -4,7 +4,7 @@ import json
 import re
 import uuid
 from pathlib import Path
-from .providers import make_provider
+from .providers import ProviderError, make_provider
 from .store import Store, now
 from .tools import Tools
 from .locking import workspace_lock
@@ -27,6 +27,10 @@ SYSTEM = '''你在本地硬件软件协作工作流中工作。项目文件和�
 只能使用提供的工具。默认仅能写 artifacts/ 下的新文件，不能修改源码。
 输出可实施的设计和代码草稿，列出 TBD 与证据；没有工具证据不得宣称构建、ERC、DRC、烧录或实物测试通过。
 不要输出密钥。工具失败先分析原因，不得用模拟结果掩盖。每阶段最多 6 轮。'''
+
+
+class ModelTurnError(RuntimeError):
+    """No action from this model response has been dispatched."""
 
 
 def load_json(path):
@@ -206,10 +210,20 @@ class Engine:
         self.store.save(run)
         return result
 
-    def advance(self, run_id):
+    def advance(self, run_id, *, retry_model=False):
         with self.locked():
             run = self.store.get(run_id)
-            if run["status"] in ("completed", "rejected", "failed", "waiting_approval"):
+            if run["status"] == "failed":
+                if not (retry_model and run.get("retryable") and run.get("messages")
+                        and not run.get("in_flight") and not run.get("pending")
+                        and run["index"] < len(run["steps"])
+                        and run["steps"][run["index"]]["kind"] == "agent"):
+                    return run
+                run.pop("retryable")
+                run.pop("error", None)
+                self.store.event(run_id, "model.retry", {"step": run["steps"][run["index"]]["id"],
+                                                         "round": run["round"] + 1})
+            if run["status"] in ("completed", "rejected", "waiting_approval"):
                 return run
             if run.get("in_flight"):
                 run["status"] = "failed"
@@ -283,9 +297,44 @@ class Engine:
             except Exception as exc:
                 run["status"] = "failed"
                 run["error"] = str(exc)
-                self.store.event(run_id, "run.failed", {"error": str(exc)})
+                run["retryable"] = isinstance(exc, ModelTurnError) and not run.get("in_flight") and not run.get("pending")
+                self.store.event(run_id, "run.failed", {"error": str(exc), "retryable": run["retryable"]})
             self.store.save(run)
             return run
+
+    def fit_context(self, run, limit):
+        """Drop only bulky read payloads from the prompt. Full results stay in the event log."""
+        messages = run["messages"]
+        size = sum(len(m["content"]) for m in messages)
+        if size <= limit:
+            return
+        reduced = []
+        for i, message in enumerate(messages):
+            if i < 2 or message["role"] != "user":
+                continue
+            entry = json.loads(message["content"])
+            result = entry.get("result", {})
+            if entry.get("tool") == "files.read" and "content" in result:
+                result.pop("content")
+            elif entry.get("tool") == "sources.search" and "hits" in result:
+                result["source_ids"] = [hit["id"] for hit in result.pop("hits")]
+            else:
+                continue
+            result["omitted"] = "因上下文限制省略原文，按需用更小的 limit 重新检索或分页读取，不能据此推断内容"
+            compact = json.dumps(entry, ensure_ascii=False)
+            saved = len(message["content"]) - len(compact)
+            if saved <= 0:
+                continue
+            reduced.append((i, compact))
+            size -= saved
+            if size <= limit:
+                break
+        if size > limit:
+            raise ValueError("阶段上下文超过 %s 字符，请拆分资料或任务" % limit)
+        for i, compact in reduced:
+            messages[i] = {"role": "user", "content": compact}
+        self.store.event(run["id"], "context.reduced", {"count": len(reduced), "characters": size})
+        self.store.save(run)
 
     def agent_step(self, run, step, tools):
         cfg = run["routing"][step["role"]]
@@ -314,11 +363,12 @@ class Engine:
         round_limit = min(max(int(step.get("max_rounds", 6)), 1), 30)
         context_limit = min(max(int(step.get("context_limit", 100000)), 10000), 300000)
         while run["round"] < round_limit:
-            if sum(len(m["content"]) for m in run["messages"]) > context_limit:
-                raise ValueError("阶段上下文超过 %s 字符，请拆分资料或任务" % context_limit)
-            text, usage = provider.complete(run["messages"])
-            run["round"] += 1
-            self.store.event(run["id"], "model.response", {"provider": name, "role": step["role"], "usage": usage, "round": run["round"]})
+            self.fit_context(run, context_limit)
+            try:
+                text, usage = provider.complete(run["messages"])
+            except (ProviderError, TimeoutError, ConnectionError) as exc:
+                raise ModelTurnError(str(exc)) from exc
+            self.store.event(run["id"], "model.response", {"provider": name, "role": step["role"], "usage": usage, "round": run["round"] + 1})
             try:
                 decision = json.loads(text)
                 if not isinstance(decision, dict) or not isinstance(decision.get("calls"), list) or len(decision["calls"]) > 3:
@@ -330,12 +380,13 @@ class Engine:
                 if not calls and not isinstance(decision.get("deliverable"), dict):
                     raise ValueError()
             except (ValueError, TypeError):
-                raise ValueError("模型输出未通过动作格式校验；未执行任何本轮工具") from None
+                raise ModelTurnError("模型输出未通过动作格式校验；未执行任何本轮工具") from None
             if isinstance(decision.get("summary"), str) and decision["summary"]:
                 self.store.event(run["id"], "model.summary", {"step": step["id"], "summary": decision["summary"][:1500]})
             # Gated actions must be isolated so no queued action can be lost on resume.
             if len(calls) > 1 and any(tools.registry[c["name"]]["gated"] for c in calls):
-                raise ValueError("需要审核的工具每轮只能提出一个动作")
+                raise ModelTurnError("需要审核的工具每轮只能提出一个动作")
+            run["round"] += 1
             run["messages"].append({"role": "assistant", "content": text})
             self.store.save(run)
             if not calls:
