@@ -19,7 +19,7 @@ def synthetic_documents(project):
     sources = []
     for sid, kind, url in [('M', 'manufacturer', 'https://example.org/synthetic-test'), ('L', 'lcsc', 'https://www.lcsc.com/synthetic-test')]:
         path = project / 'sources' / (sid + '.txt')
-        path.write_text('SYNTHETIC UNIT TEST DATA. NOT A DATASHEET OR A REAL PART. C99999999999 TEST-MCU TEST-SENSOR TEST-CAP TEST-RES')
+        path.write_text('SYNTHETIC UNIT TEST DATA. NOT A DATASHEET OR A REAL PART.\nC901 TEST-MCU\nC902 TEST-SENSOR\nC903 TEST-CAP\nC904 TEST-RES')
         sources.append(dict(id=sid, kind=kind, url=url, title='synthetic fixture only', locator='test fixture',
                             path='sources/'+path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest(), retrieved_at='2026-11-02T00:00:00Z'))
     def common(phase):
@@ -41,8 +41,8 @@ def synthetic_documents(project):
     mapping={'U1':['SDA','SCL','VDD','GND'],'S1':['SDA','SCL','VDD','GND'],'C1':['VDD','GND'],'R1':['SDA','VDD'],'R2':['SCL','VDD']}
     mpns={'U1':'TEST-MCU','S1':'TEST-SENSOR','C1':'TEST-CAP','R1':'TEST-RES','R2':'TEST-RES'}
     for ref,nets in mapping.items():
-        c['bom'].append(dict(ref=ref,mpn=mpns[ref],value='TEST',ratings={'test':'synthetic'},footprint='TEST',lcsc='C99999999999',source_ids=['M','L']))
-        c['components'].append(dict(ref=ref,pin_count=len(nets),source_ids=['M'],pins=[dict(number=str(i),name='TEST',net=net) for i,net in enumerate(nets,1)]))
+        c['bom'].append(dict(ref=ref,mpn=mpns[ref],value='TEST',ratings={'test':'synthetic'},footprint='TEST',lcsc={'U1':'C901','S1':'C902','C1':'C903','R1':'C904','R2':'C904'}[ref],source_ids=['M','L']))
+        c['components'].append(dict(ref=ref,pin_count=len(nets),source_ids=['M'],pins=[dict(number=str(i),name=net,net=net) for i,net in enumerate(nets,1)]))
     for name in ['SDA','SCL','VDD','GND']:
         c['nets'].append(dict(name=name,endpoints=[dict(ref=ref,pin=str(i)) for ref,nets in mapping.items() for i,net in enumerate(nets,1) if net==name]))
     return a,b,c
@@ -112,6 +112,57 @@ class SensorDesignTests(unittest.TestCase):
         result=validate_design(data,'circuit',self.project,{'sensors':{'deliverable':self.docs[0]},'mcu_pins':{'deliverable':self.docs[1]}})
         self.assertFalse(result['ready_for_review'])
         self.assertTrue(any('可读快照' in e for e in result['errors']))
+
+    def circuit_errors(self):
+        a, b, c = self.docs
+        upstream = {'sensors': {'deliverable': a}, 'mcu_pins': {'deliverable': b}}
+        return validate_design(c, 'circuit', self.project, upstream)['errors']
+
+    def test_disconnected_sensor_blocks_final_approval(self):
+        circuit = self.docs[2]
+        for pin in circuit['components'][1]['pins'][:2]:
+            pin['net'] = None
+        for net in circuit['nets'][:2]:
+            net['endpoints'] = [e for e in net['endpoints'] if e['ref'] != 'S1']
+        with patch('forge.engine.make_provider', return_value=self.provider()):
+            run_id = self.create()['id']
+            for _ in range(2):
+                self.engine.advance(run_id)
+                self.engine.approve(run_id)
+            run = self.engine.advance(run_id)
+            self.assertIn('S1.SDA', ' '.join(run['pending']['validation']['errors']))
+            with self.assertRaises(ValueError):
+                self.engine.approve(run_id)
+
+    def test_signal_swap_and_explicit_multifunction_pin(self):
+        pins = self.docs[2]['components'][1]['pins']
+        pins[0]['name'], pins[1]['name'] = 'SCL', 'SDA'
+        self.assertIn('S1.SDA', ' '.join(self.circuit_errors()))
+        pins[0]['signal'], pins[1]['signal'] = 'SDA', 'SCL'
+        self.assertIn('引脚名冲突', ' '.join(self.circuit_errors()))
+        pins[0].update(name='SDI/SDA', signal='SDA')
+        pins[1]['name'] = 'SCL'
+        self.assertEqual(self.circuit_errors(), [])
+
+    def test_shared_bus_requires_distinct_physical_parts(self):
+        a, b, c = self.docs
+        a['sensors'].append(dict(a['sensors'][0], id='S2'))
+        b['peripheral_links'] += [dict(x, peripheral_id='S2') for x in b['peripheral_links']]
+        c['peripheral_components'].append(dict(peripheral_id='S2', ref='S1'))
+        self.assertIn('位号复用', ' '.join(self.circuit_errors()))
+        c['peripheral_components'][-1]['ref'] = 'S2'
+        c['components'].append(dict(c['components'][1], ref='S2'))
+        c['bom'].append(dict(c['bom'][1], ref='S2'))
+        for i, net in enumerate(c['nets'], 1):
+            net['endpoints'].append(dict(ref='S2', pin=str(i)))
+        self.assertEqual(self.circuit_errors(), [])
+
+    def test_catalog_rejects_partial_mpn_and_cross_row_match(self):
+        item = self.docs[2]['bom'][2]
+        for code, mpn in [('C903', 'TEST-CA'), ('C903', 'CAP'), ('C902', 'TEST-CAP')]:
+            with self.subTest(code=code, mpn=mpn):
+                item.update(lcsc=code, mpn=mpn)
+                self.assertIn('可读快照', ' '.join(self.circuit_errors()))
 
     def test_dedicated_signal_cannot_reuse_gpio(self):
         a,b,_=copy.deepcopy(self.docs)

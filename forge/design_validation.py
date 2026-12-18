@@ -6,6 +6,24 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 
+_CATALOG_CODE = re.compile(r"(?<![a-z0-9_-])c[1-9][0-9]*(?![a-z0-9_-])")
+
+
+def catalog_match(text, code, mpn):
+    """Accept a single-product excerpt or an unambiguous row in a multi-product list."""
+    if not mpn or mpn != mpn.strip() or len(mpn.splitlines()) != 1:
+        return False
+    token = re.compile(r"(?<![a-z0-9_./+\-])" + re.escape(mpn.casefold()) + r"(?![a-z0-9_./+\-])")
+    wanted = {code.casefold()}
+    codes = set(_CATALOG_CODE.findall(text))
+    if codes == wanted:
+        return bool(token.search(text))
+    return code.casefold() in codes and any(
+        token.search(line) and set(_CATALOG_CODE.findall(line)) == wanted
+        for line in text.splitlines()
+    )
+
+
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
 
@@ -179,6 +197,7 @@ def _validate_design(data, phase, project_root, upstream=None):
             need(block.get("status") in ("required", "not_applicable"), "设计块状态无效")
             refs(block, "设计块", ("manufacturer",))
         bom = {}
+        catalog_parts = {}
         for item in rows(data, "bom", True):
             present(item, ("ref", "mpn", "value", "ratings", "footprint", "lcsc"), "BOM")
             ref = str(item.get("ref"))
@@ -188,8 +207,11 @@ def _validate_design(data, phase, project_root, upstream=None):
             refs(item, "BOM " + ref, ("manufacturer", "lcsc"))
             code = str(item.get("lcsc", ""))
             mpn = str(item.get("mpn", ""))
+            need(catalog_parts.setdefault(code, mpn.casefold()) == mpn.casefold(),
+                 f"同一嘉立创编号对应多个型号: {ref} {code}")
             supplier_ids = [sid for sid in item.get("source_ids", []) if sources.get(sid, {}).get("kind") == "lcsc"]
-            need(any(re.search(r"(?<![a-z0-9])" + re.escape(code.casefold()) + r"(?![a-z0-9])", source_text.get(sid, "")) and mpn.casefold() in source_text.get(sid, "") for sid in supplier_ids), "嘉立创可读快照未同时找到该 C 编号和 MPN: " + ref)
+            need(any(catalog_match(source_text.get(sid, ""), code, mpn) for sid in supplier_ids),
+                 f"嘉立创可读快照缺少同一条目的完整编号和型号: {ref} {code} / {mpn}")
         components = {}
         actual = {}
         for comp in rows(data, "components", True):
@@ -211,13 +233,37 @@ def _validate_design(data, phase, project_root, upstream=None):
         mappings = rows(data, "peripheral_components")
         expected_peripherals = {p["id"]: p for p in peripherals}
         mapped = {}
+        used_refs = {mcu.get("ref")}
+        signal_nets = {(link["peripheral_id"], link["signal"]): link["net"]
+                       for link in approved.get("peripheral_links", [])}
         for mapping in mappings:
             ident = mapping.get("peripheral_id")
             ref = mapping.get("ref")
             need(ident in expected_peripherals and ident not in mapped, "外围器件映射未知或重复")
+            need(ref not in used_refs, f"位号复用: {ident} 须使用独立器件，不能重复使用 {ref}")
+            used_refs.add(ref)
             mapped[ident] = ref
             need(ref in bom and bom.get(ref, {}).get("mpn") == expected_peripherals.get(ident, {}).get("mpn"), "BOM 遗漏/替换已确认传感器或外设")
         need(set(mapped) == set(expected_peripherals), "已确认传感器/外设没有全部落实到 BOM")
+        # Compare the peripheral end as well as the MCU end of each approved connection.
+        for ident, peripheral in expected_peripherals.items():
+            ref = mapped.get(ident)
+            pins = components.get(ref, {}).get("pins", [])
+            names = {s["name"] for s in peripheral["signals"]}
+            for pin in pins:
+                if "signal" in pin:
+                    need(pin["signal"] in names and (pin["name"] not in names or pin["name"] == pin["signal"]),
+                         f"{ref} 第 {pin.get('number')} 脚的 signal 未声明或与引脚名冲突")
+            for signal in peripheral["signals"]:
+                name = signal["name"]
+                expected = signal_nets.get((ident, name))
+                matches = [p for p in pins if p.get("signal", p.get("name")) == name]
+                label = f"{ident}.{name} ({ref})"
+                if not need(len(matches) == 1, f"{label} 须对应唯一物理脚，多功能脚请填写 signal"):
+                    continue
+                pin = matches[0]
+                need(bool(expected) and pin.get("net") == expected,
+                     f"{label} 第 {pin.get('number')} 脚应接 {expected}，实际为 {pin.get('net') or 'NC'}")
         expected_mcu = {(mcu.get("ref"), str(p["package_pin"])): p.get("net") for p in approved.get("pins", [])}
         actual_mcu = {k: v for k, v in actual.items() if k[0] == mcu.get("ref")}
         need(actual_mcu == expected_mcu and bool(expected_mcu), "MCU 全部引脚/网络与已批准引脚方案不一致")

@@ -32,9 +32,9 @@ Forge 阶段输出采用 JSON `deliverable`，自动归档到运行产物。可�
 
 - `mcu_mpn`：必须与 B 已批准型号相同。
 - `design_blocks`：非空数组，每项 `name, status, rationale, source_ids`。status 为 `required` 或 `not_applicable`，覆盖供电、启动/复位、时钟、存储器、RF、调试、传感器、接口/保护；报告给出设计计算与选值。
-- `bom`：每一实际位号一行，`ref, mpn, value, ratings, footprint, lcsc, source_ids`。包括每一个 R/C/L、连接器/测试点及实际装配元件。ratings 为用途所需额定值对象。C 编号格式 `C` 加数字，必须匹配来源条目。应用校验要求所引用的 lcsc 可读快照同时出现该 C 编号和完整 MPN，仍需人工核对定位及数值/封装/额定是否对应。默认只列装配元件，DNP 另列。
-- `peripheral_components`：`peripheral_id, ref` 数组，将 A 中每个独立外设实例映射到 BOM 的实际位号，MPN 必须一致；不能遗漏/静默替换已确认的传感器。
-- `components`：每项 `ref, pin_count, pins, source_ids`；pins 列出该元件所有实际物理脚，`number, name, net`，NC 用 net=null。与 BOM 位号一一对应，包括 U1 每个 pad 和 EP。
+- `bom`：每一实际位号一行，`ref, mpn, value, ratings, footprint, lcsc, source_ids`。包括每一个 R/C/L、连接器/测试点及实际装配元件。ratings 为用途所需额定值对象。C 编号格式 `C` 加数字，必须匹配来源条目。单商品快照必须包含该 C 编号与完整 MPN。含多个编号时，两者须在同一行且该行只含一个不同的 C 编号。同一 C 编号只能对应一个型号，仍需人工核对定位及数值/封装/额定是否对应。默认只列装配元件，DNP 另列。
+- `peripheral_components`：`peripheral_id, ref` 数组，将 A 中每个独立外设实例映射到 BOM 的实际位号，MPN 必须一致；独立外设不得共用位号，也不能占用 MCU 位号。
+- `components`：每项 `ref, pin_count, pins, source_ids`；pins 列出该元件所有实际物理脚，`number, name, net`，NC 用 net=null。与 BOM 位号一一对应，包括 U1 每个 pad 和 EP。每条外设信号须对应唯一物理脚，默认按 name 精确匹配。多功能脚保留官方 name，并在对应 pin 对象填写 signal（例如 "name":"SDI/SDA","signal":"SDA"）。该脚的 net 必须与 B 的 peripheral_links 一致。跨网络的串联器件或电平转换暂不支持自动核验，列为阻塞项，保留实际网络。
 - `nets`：每项 `name, endpoints`，endpoints 为 `{ref, pin}` 数组；与 components.pins 中每个非 NC 脚严格双向对应。单端网络说明在 `single_endpoint_reason`（如仅保留测试节点）；无说明的悬空网络不能批准。
 - `intentional_changes`：如需更改 B 的引脚或芯片，不能在此偷偷改动；回退 B 重做审核，而不是靠此字段获得豁免。
 
