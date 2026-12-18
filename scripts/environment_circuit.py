@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from forge import assembly, electrical
 from forge.design_validation import validate_design
+from forge.c1_review import check_wiring, review as electrical_review
 from scripts.environment_pins import read_pins
 
 DOC = ROOT/"docs/environment-c1"
@@ -114,41 +115,6 @@ def compile_circuit(pins, parts, wiring):
     return data
 
 
-def check_wiring(data):
-    pins={c["ref"]:{p["number"]:p["net"] for p in c["pins"]} for c in data["components"]}
-    def expect(ref,nets):
-        if pins.get(ref)!={str(i):None if v=="NC" else v for i,v in enumerate(nets.split(),1)}:
-            raise ValueError(ref+" 端点与 C1 要求不符")
-    expect("U2","GND VDD3V3 I2C_SDA I2C_SCL GND VDD3V3 GND VDD3V3")
-    expect("U3","GND VIN5 VIN5 GND GND VDD3V3 SW_BUCK NC GND")
-    expect("J2","GND U0RXD U0TXD")
-    expect("D1","DM_CONN GND DP_CONN DP_CONN VBUS DM_CONN")
-    expect("D2","CC1 GND CC2 CC2 VBUS CC1")
-    expect("Y1","X_P GND XTAL_N GND")
-    for pair,net in [("A6 B6","DP_CONN"),("A7 B7","DM_CONN"),("A5","CC1"),("B5","CC2"),
-                     ("A4B9 B4A9","VBUS"),("A1B12 B1A12 1 2 3 4","GND"),("A8 B8",None)]:
-        if any(pins["J1"][n]!=net for n in pair.split()):
-            raise ValueError("USB-C 接点错误 "+pair)
-    for ref,nets in {"F1":"VBUS VIN5","L1":"SW_BUCK VDD3V3","L2":"VDD3V3 VDD3P3_RF","L3":"XTAL_P X_P",
-                     "R1":"CC1 GND","R2":"CC2 GND","R3":"DM_CONN USB_DM","R4":"DP_CONN USB_DP",
-                     "SW1":"CHIP_EN GND","SW2":"BOOT_N GND","C1":"VIN5 GND","C9":"VDD_SPI GND",
-                     "C10":"CHIP_EN GND","C11":"X_P GND","C12":"XTAL_N GND"}.items():
-        expect(ref,nets)
-    for i,net in enumerate("CHIP_EN STRAP2 STRAP8 BOOT_N I2C_SDA I2C_SCL".split(),5):
-        expect("R"+str(i),"VDD3V3 "+net)
-    if any(len(n["endpoints"])<2 for n in data["nets"]):
-        raise ValueError("存在单端网络")
-    remaining={(ref,num,net) for ref,group in pins.items() for num,net in group.items() if net}
-    for row in data["nets"]:
-        for end in row["endpoints"]:
-            key=(end["ref"],end["pin"],row["name"])
-            if key not in remaining:
-                raise ValueError("网表与物理脚不符")
-            remaining.remove(key)
-    if remaining:
-        raise ValueError("网表遗漏连接")
-
-
 def export(out, review=None):
     pins=read_pins(ROOT/"docs/environment-pins.csv")
     sources=read_table("library.csv")
@@ -173,7 +139,9 @@ def export(out, review=None):
                 raise ValueError(check["errors"])
         data["b1_sha256"]=hashlib.sha256(raw).hexdigest()
     data.update(library=sources,production_ready=False,status="draft_C1")
+    audit = electrical_review(data)
     out.mkdir(parents=True,exist_ok=False)
+    (out/"electrical.json").write_text(json.dumps(audit,ensure_ascii=False,indent=2),encoding="utf-8")
     (out/"circuit.json").write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
     (out/"review.md").write_text(data["report_markdown"],encoding="utf-8")
     def save(name,columns,rows):

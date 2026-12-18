@@ -51,6 +51,8 @@
 
 ## 白色三栏工作台
 
+在 C1 工程验证对话中点击“电气审查”可检查本机草案与归档网表。补充资料后或名称修订验证通过后也会自动检查。详见[电气审查、计算假设与样板复核清单](docs/environment-c1/electrical.md)。
+
 在已有 C1 验证对话中选择“核对原厂资料”或“修订名称 / 复核报告”。Agent 可核对三星电容规格，并在确认后恢复独立测试工程中的库名称模板，保存后重新核对完整网表和 DRC。详见[名称修订与厂商资料复核](docs/environment-c1/refinement.md)。
 
 已有环境监测快照的项目可点击“导入 C1”，核对资料后选择“个人云端测试 / 查看结果”。首次绘图需确认，程序保存后用独立会话重新核对网表。详见[输入文件、操作步骤和复读结果](docs/environment-c1/cloud-test.md)。正式审核及半离线绘图入口保持原有条件。
@@ -233,6 +235,8 @@ python3 projects/demo/host/monitor.py
 同步约定见 [AGENTS.md](https://github.com/Leoxsir/ESP32-Agent/blob/main/AGENTS.md)。本机 Codex 通过 GitHub 连接器同步，提交说明中的 `Local-Commit` 对应原始本地提交，发布前逐一比对文件树摘要，克隆仓库不会自动启用后台同步。运行数据、导入资料与打包结果留在本机。遇到远端分叉、验证失败或凭据不可用时暂停推送，保留本地改动。
 
 ### 近期更新
+
+- **2026-12-18**　第 33 阶段新增 [C1 电气审查](docs/environment-c1/electrical.md)。运行 `python3 -B scripts/environment_circuit.py release/C1-electrical` 在新目录生成离线报告。现有 C1 归档网表一致，16 项符合草案、4 项待复核。国巨资料新增覆盖 7 个位号，尚缺 23 个。临时副本 237 项测试通过，未实测或批准投产。
 
 - **2026-12-18**　第 32 阶段[复核 C1 测试工程](docs/environment-c1/refinement.md)。用 `python3 -B -m forge --root "$PWD" serve` 打开已有验证对话。8 个名称模板修订后，独立复读确认其余网表字段一致，原理图 DRC 为 0 错误、0 警告。新增 5 个位号的厂商引用，尚缺 30 个。临时副本 230 项测试通过，未批准投产。
 

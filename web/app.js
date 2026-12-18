@@ -167,8 +167,10 @@ function renderRun(run,feedback,revisionStage){
     sources.onclick=()=>checkSources(run).catch(showError);
     const fix=node('button','修订名称 / 复核报告','small-button');
     fix.onclick=()=>drawProject(run,true).catch(showError);
-    sources.disabled=fix.disabled=state.busy;
-    card.append(details,draw,sources,fix);
+    const review=node('button','电气审查','small-button primary');
+    review.onclick=()=>reviewCircuit(run).catch(showError);
+    review.disabled=sources.disabled=fix.disabled=state.busy;
+    card.append(details,draw,sources,fix,review);
     return card;
   }
   if(run.status==='completed'){card.append(node('p',run.completion_boundary==='approved_for_schematic_only'?'三次审核完成，可进入后续原理图设计。':'本次工作流已完成，产物已按时间归档。'));
@@ -305,7 +307,35 @@ async function placeBoard(run,board,route,optimize){
     modal('document-dialog');
   }finally{setBusy(false);await refreshConversation(true);}
 }
+async function reviewCircuit(run){
+  if(state.busy||run.id!==state.run?.id||run.project!==state.project)return;
+  clearError();setBusy(true,'核对本机设计、资料与归档网表…');
+  try{
+    const r=await api('/api/runs/'+run.id+'/electrical',{project:run.project,revision:run.revision});
+    if(state.project!==run.project||state.run?.id!==run.id)return;
+    const body=$('#document-body'),m=r.metrics;
+    $('#document-title').textContent='C1 电气审查 · 未批准投产';
+    body.replaceChildren(node('p',r.netlist+' · '+r.counts.block+' 项异常 · '+r.counts.review+' 项待复核 · '+r.counts.matched+' 项符合草案'));
+    body.append(node('p','按 85% 效率估算，输入 5 V / 4.5 V 时为 '+m.input_ma_at_5v+' / '+m.input_ma_at_4v5+' mA，转换损耗 '+m.converter_loss_w+' W，低压时 F1 标称余量 '+m.fuse_headroom_ma+' mA。'),
+      node('p','输入电容上偏差值 '+m.cin_upper_uf+' µF · L2 压降 '+m.l2_drop_mv+' mV · EN 时间常数 '+m.en_tau_ms+' ms · 晶体负载 '+m.crystal_load_pf+' pF（假设寄生 3 pF）。以上均为估算。'));
+    const matched=node('details');matched.append(node('summary','查看符合草案的项目'));
+    for(const status of ['block','review','matched']){
+      for(const item of r.checks.filter(x=>x.status===status)){
+        const line=node('p',item.name+' · '+item.note,status==='block'?'review-errors':'');
+        (status==='matched'?matched:body).append(line);
+      }
+    }
+    const download=node('button','下载电气审查 JSON','small-button');
+    download.onclick=()=>downloadFile({path:r.path,name:'electrical.json'}).catch(showError);
+    body.append(matched,node('p','缺原厂资料 '+r.missing_refs.length+' 个位号 · '+r.missing_refs.join('、')),download);
+    modal('document-dialog');
+  }finally{setBusy(false);await refreshConversation(true);}
+}
 function showSources(body,r){
+  if(r.electrical){
+    const counts=r.electrical.counts;
+    body.append(node('p','自动电气审查 · '+counts.block+' 项异常 · '+counts.review+' 项待复核。点击工作台“电气审查”查看明细。'));
+  }
   body.append(node('p','补充资料后仍有 '+r.missing_refs+' 个位号缺少原厂引用，正式审核保持待处理。'));
   for(const part of r.added)body.append(node('p',part.refs.join('、')+' · '+part.mpn+' · '+Object.values(part.specs).join(' / ')));
   const pending=node('details');
@@ -317,7 +347,7 @@ function showSources(body,r){
 }
 async function checkSources(run){
   if(state.busy||run.id!==state.run?.id||run.project!==state.project)return;
-  if(!confirm('向三星原厂产品页查询支持的电容型号，将网页和摘录归档到本项目。继续吗？'))return;
+  if(!confirm('向三星和国巨查询支持的电容型号，将原始资料和摘录归档到本项目。继续吗？'))return;
   clearError();setBusy(true,'正在核对原厂规格…');
   try{
     const r=await api('/api/runs/'+run.id+'/supplement',{project:run.project,revision:run.revision});
@@ -330,7 +360,7 @@ async function checkSources(run){
 async function drawProject(run,refine=false){
   if(state.busy||run.id!==state.run?.id||run.project!==state.project)return;
   const cloud=run.workflow==='environment-c1-test';
-  if(refine&&!confirm('首次复核会查询尚未归档的三星电容资料，在本次嘉立创个人云端测试工程内恢复最多 8 个器件的库名称模板，保存后独立复读。已有修订报告只读。继续吗？'))return;
+  if(refine&&!confirm('首次复核会查询尚未归档的三星和国巨电容资料，在本次嘉立创个人云端测试工程内恢复最多 8 个器件的库名称模板，保存后独立复读。已有修订报告只读。继续吗？'))return;
   if(!refine&&!confirm(cloud?'首次运行将把器件、参数和连接关系写入嘉立创个人云端独立测试工程，保存后重新打开并核对网表。已有报告只读。继续吗？':'检查版本 '+run.revision+' 的批准记录并向嘉立创库查询料号。首次执行将新建工程并运行规则检查。若连续三次核实本次写入的网名错误，最多重建 8 根本次生成的导线一次。已有结果仅显示存档。继续吗？'))return;
   clearError();setBusy(true,'正在核对器件并生成原理图，请勿关闭客户端…');
   try{
@@ -376,7 +406,7 @@ async function drawProject(run,refine=false){
       $('#document-title').textContent=r.verified?'名称修订 · 独立复读与 DRC 通过':'名称修订 · 仍需检查';
       body.append(node('p',r.only_names_changed?'网表仅名称发生变化':'网表出现预期之外的差异'));
       for(const c of r.changes)body.append(node('p',c.ref+' · '+c.before+' → '+c.after));
-      showSources(body,{...r.sources,directory:r.directory});
+      showSources(body,{...r.sources,directory:r.directory,electrical:r.electrical});
     }
     const files=refine?['report.json','changes.json','before-drc.json','drc.json','reopened.json','preview.png']:
       ['netlist.json','comparison.json',r.cloud?'reopened.json':'format.json','preview.png'];

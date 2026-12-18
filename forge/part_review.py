@@ -1,6 +1,8 @@
 """Supplement a draft with verifiable manufacturer excerpts, without changing its baseline."""
 import copy
 import hashlib
+import io
+from decimal import Decimal
 import re
 import urllib.request
 from collections import defaultdict
@@ -34,6 +36,31 @@ def samsung_specs(raw, mpn):
     return values
 
 
+def yageo_specs(text, mpn):
+    lines = [" ".join(x.split()) for x in text.replace("\u200b", "").splitlines()]
+    if not lines or lines[0] != mpn:
+        raise ValueError("国巨规格书首页型号不符")
+
+    def field(pattern):
+        found = [m[1] for line in lines if (m := re.fullmatch(pattern, line))]
+        if len(found) != 1:
+            raise ValueError("国巨规格字段缺失或重复")
+        return found[0]
+
+    return {"Size Code":field(r"Case Code \(EIA / mm\) (\d{4}) / \d{4}"),
+            "Capacitance":field(r"Capacitance (\d+(?:\.\d+)? [unp]F)").replace(" ",""),
+            "Tolerance":"±"+field(r"Tolerance (\d+(?:\.\d+)?%)"),
+            "Rated Voltage":field(r"Voltage DC (\d+(?:\.\d+)?) VDC")+"V",
+            "Temperature Characteristic":field(r"Temp\. Coefficient ([A-Z0-9]+)")}
+
+
+def capacitance_pf(value):
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)([pnuμµ])F",value)
+    if not match or not Decimal(match[1]):
+        raise ValueError("电容值无效")
+    return Decimal(match[1]) * {"p":1,"n":1000,"u":1000000,"μ":1000000,"µ":1000000}[match[2]]
+
+
 def verify_specs(specs, item):
     def normalize(v):
         return re.sub(r"(?<=\d)\.0+(?=[a-zA-Z])", "", v).replace("μ","u").replace("µ","u")
@@ -46,6 +73,8 @@ def verify_specs(specs, item):
     values["Temperature Characteristic"] = values["Temperature Characteristic"].split("(")[0]
     values["Rated Voltage"] = values["Rated Voltage"].removesuffix("dc")
     for key, value in expected.items():
+        if key == "Capacitance" and capacitance_pf(value) == capacitance_pf(values[key]):
+            continue
         if not value or normalize(value) != normalize(values[key]):
             raise ValueError(item["ref"]+" "+key+" 与目录不符")
     if normalize(ratings.get("容值","")) != normalize(item["value"]):
@@ -76,22 +105,35 @@ def supplement(root, results, out):
         row = library[code]
         mpn = row["MPN"]
         entry = dict(lcsc=code, mpn=mpn, refs=[b["ref"] for b in items])
-        if (row["Maker"] != "SAMSUNG(三星)" or not re.fullmatch("CL[A-Z0-9]{13}", mpn)
-                or any(b["mpn"] != mpn for b in items)):
+        samsung = row["Maker"] == "SAMSUNG(三星)" and re.fullmatch("CL[A-Z0-9]{13}", mpn)
+        yageo = row["Maker"] == "YAGEO(国巨)" and re.fullmatch("CC[A-Z0-9]{15}", mpn)
+        if not (samsung or yageo) or any(b["mpn"] != mpn for b in items):
             pending.append(dict(entry, reason="需原厂资料与型号核对"))
             continue
-        url = "https://product.samsungsem.com/mlcc/" + mpn[:-1] + ".do"
         try:
-            raw = product_page(url)
-            specs = samsung_specs(raw, mpn)
+            if samsung:
+                url = "https://product.samsungsem.com/mlcc/" + mpn[:-1] + ".do"
+                raw = product_page(url)
+                specs = samsung_specs(raw, mpn)
+                title, locator = "Samsung MLCC ", "Package codes / Characteristics"
+            else:
+                from pypdf import PdfReader
+                from pypdf.errors import PdfReadError
+                url = "https://yageogroup.com/download/specsheet/" + mpn
+                raw = catalog.download(url)
+                try:
+                    specs = yageo_specs(PdfReader(io.BytesIO(raw)).pages[0].extract_text(), mpn)
+                except (PdfReadError, IndexError) as exc:
+                    raise ValueError("国巨 PDF 首页不可读") from exc
+                title, locator = "Yageo MLCC ", "PDF p. 1 / Specifications"
             for item in items:
                 verify_specs(specs, item)
         except (OSError, ValueError) as exc:
             pending.append(dict(entry, reason=str(exc)[:140]))
             continue
         excerpt = mpn + "".join("\n"+k+" "+v for k,v in specs.items())
-        record = catalog.register(root, "manufacturer", "Samsung MLCC "+mpn, url, raw,
-                                  [("Package codes / Characteristics", excerpt)], publisher_page=True)[0]
+        record = catalog.register(root, "manufacturer", title+mpn, url, raw,
+                                  [(locator, excerpt)], publisher_page=bool(samsung))[0]
         if record["sha256"] != hashlib.sha256(excerpt.encode()).hexdigest():
             raise ValueError("摘录与网页不一致")
         circuit["sources"].append(record)
