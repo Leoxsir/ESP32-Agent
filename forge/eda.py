@@ -1,4 +1,4 @@
-"""Read-only EasyEDA Pro integration. Only open isolated copies in new hidden sessions."""
+"""EasyEDA Pro client and read-only inspection of isolated project copies."""
 import json
 import os
 import shutil
@@ -38,12 +38,12 @@ def executable():
     raise ValueError("找不到嘉立创 EDA 专业版 CLI，请设置 FORGE_EDA_CLI 或加入 PATH")
 
 
-def call(cli, *args):
+def call(cli, *args, source=None):
     env = {k: v for k, v in os.environ.items() if k in {
         "PATH", "HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP", "LANG", "SystemRoot",
         "SYSTEMROOT", "WINDIR", "APPDATA", "LOCALAPPDATA", "XDG_RUNTIME_DIR", "DISPLAY"}}
     try:
-        proc = subprocess.run([cli, *args], capture_output=True, timeout=60, env=env)
+        proc = subprocess.run([cli, *args], capture_output=True, timeout=75, env=env, input=source)
         data = json.loads(proc.stdout)
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(f"EDA {args[0]} 超时，请检查客户端会话") from exc
@@ -52,7 +52,8 @@ def call(cli, *args):
     if not isinstance(data, dict) or data.get("ok") is not True or proc.returncode:
         error = data.get("error") if isinstance(data, dict) else None
         code = error.get("code") if isinstance(error, dict) else "CLI_ERROR"
-        raise RuntimeError(f"EDA {args[0]} 失败 ({code})，请检查专业版客户端是否已启动")
+        detail = str(error.get("message", ""))[:240] if isinstance(error, dict) else ""
+        raise RuntimeError(f"EDA {args[0]} 失败 ({code}) {detail}")
     if "value" not in data:
         raise RuntimeError("EDA 未返回结果")
     return data["value"]

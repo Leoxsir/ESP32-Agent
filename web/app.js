@@ -5,7 +5,7 @@ const state = {projects:[], project:null, conversation:null, run:null, events:[]
   terminalJobs:new Map(), terminalLogs:new Map(), serialLogs:new Map(), serialCursor:new Map(),
   terminalTab:'terminal', virtualConnected:false, serialConnected:false, pollBusy:false, design:null};
 const statusNames = {ready:'待执行',running:'执行中',waiting_approval:'等待确认',completed:'已完成',failed:'失败',rejected:'已拒绝'};
-const eventNames = {'run.created':'已建立工作流','step.started':'开始阶段','model.response':'模型回复已返回',
+const eventNames = {'eda.started':'开始生成原理图','eda.finished':'已生成原理图与核对报告','eda.failed':'原理图生成失败','run.created':'已建立工作流','step.started':'开始阶段','model.response':'模型回复已返回',
   'model.summary':'阶段摘要','tool.result':'工具执行','step.completed':'阶段产物已归档','approval.requested':'等待你的确认',
   'approval.granted':'已确认，继续执行','approval.rejected':'本次运行已拒绝','run.completed':'工作流结束',
   'context.reduced':'已缩短资料摘录，原文保留在工具记录中','model.retry':'重试当前模型请求','run.failed':'执行失败','design.revised':'按修改意见重新生成'};
@@ -145,8 +145,39 @@ function renderRun(run,feedback,revisionStage){
     card.append(node('p','保留已完成阶段和工具结果。重试会再次调用原模型，可能产生费用。'),retry);
   }
   if(run.status==='completed'){card.append(node('p',run.completion_boundary==='approved_for_schematic_only'?'三次审核完成，可进入后续原理图设计。':'本次工作流已完成，产物已按时间归档。'));
+    if(run.workflow==='esp32-sensor-design'&&run.results.schematic_review?.human_reviewed){
+      const draw=node('button','生成 / 查看原理图','small-button primary');
+      draw.disabled=state.busy;
+      draw.onclick=()=>drawProject(run).catch(showError);
+      card.append(draw);
+    }
     const b=node('button','查看输出资料','small-button');b.onclick=()=>openFiles().catch(showError);card.append(b);}
   return card;
+}
+async function drawProject(run){
+  if(state.busy||run.id!==state.run?.id||run.project!==state.project)return;
+  if(!confirm('检查版本 '+run.revision+' 的批准记录并向嘉立创库查询料号。首次执行将在半离线客户端新建本地工程，已有结果将直接显示。继续吗？'))return;
+  clearError();setBusy(true,'正在核对器件并生成原理图，请勿关闭客户端…');
+  try{
+    const r=await api('/api/runs/'+run.id+'/draw',{project:run.project,revision:run.revision});
+    if(state.project!==run.project||state.run?.id!==run.id)return;
+    const response=await fetch(projectURL('download')+'?path='+encodeURIComponent(r.directory+'/preview.png'),{headers:{'X-Forge-Token':token}});
+    if(!response.ok)throw new Error('预览读取失败，请查看项目内的绘图报告');
+    const image=node('img');image.alt='嘉立创 EDA 原理图预览';image.width=760;
+    const url=URL.createObjectURL(await response.blob());image.src=url;
+    $('#document-dialog').addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
+    $('#document-title').textContent=r.matched?'原理图 · 网表一致，待人工核对':'原理图 · 网表不一致，请勿使用';
+    const body=$('#document-body');
+    body.replaceChildren(node('p',r.components+' 个元件 · '+r.pins+' 个引脚 · '+r.nets+' 个网络 · 尚未执行 ERC 或 DRC'),image,
+      node('p','EDA 工程 '+r.manifest),node('p','项目内报告 '+r.directory));
+    if(r.format_summary?.warning)body.append(node('p','源文件检查有 '+r.format_summary.warning+' 条警告，详见 format.json。'));
+    if(r.errors.length)body.append(node('pre',r.errors.join('\n')));
+    for(const file of ['netlist.json','comparison.json','format.json','preview.png']){
+      const b=node('button','下载 '+file,'small-button');
+      b.onclick=()=>downloadFile({path:r.directory+'/'+file,name:file}).catch(showError);body.append(b);
+    }
+    modal('document-dialog');
+  }finally{setBusy(false);await refreshConversation(true);}
 }
 async function runAction(run,action,body={}){
   clearError();

@@ -20,8 +20,9 @@ def main():
     chat.add_argument("--provider", default="mock")
     chat.add_argument("--project", default="demo")
     eda = sub.add_parser("eda", help="嘉立创专业版连接与工程检查")
-    eda.add_argument("action", choices=["doctor", "list", "inspect"])
-    eda.add_argument("path", nargs="?")
+    eda.add_argument("action", choices=["doctor", "list", "inspect", "draw"])
+    eda.add_argument("path", nargs="?", help="inspect 使用相对路径，draw 使用运行 ID")
+    eda.add_argument("--revision", type=int, help="draw 必填，指定已审核的版本号")
     eda.add_argument("--project", default="demo")
     sub.add_parser("desktop", help="启动独立桌面窗口")
     config = sub.add_parser("configure", help="交互配置模型与 API Key")
@@ -44,15 +45,21 @@ def main():
     if args.command == "eda":
         from . import eda as client
         from .projects import Projects
-        if (args.action == "inspect") != bool(args.path):
-            parser.error("仅 inspect 需要提供工程相对路径")
+        from .drawing import draw
+        if (args.action in ("inspect", "draw")) != bool(args.path):
+            parser.error("inspect 需要工程相对路径，draw 需要运行 ID")
+        if args.action == "draw" and args.revision is None:
+            parser.error("请用 --revision 指定审核版本号")
         try:
             project = Projects(args.root).path(args.project)
-            result = {"doctor": client.doctor, "list": lambda: client.projects(project),
+            result = {"draw": lambda: draw(Engine(args.root), args.project, args.path, args.revision),
+                      "doctor": client.doctor, "list": lambda: client.projects(project),
                       "inspect": lambda: client.inspect(project, args.path)}[args.action]()
         except (ValueError, OSError, RuntimeError) as exc:
             parser.exit(1, str(exc) + "\n")
         print(json.dumps(result, ensure_ascii=False, indent=2))
+        if args.action == "draw" and not result["matched"]:
+            raise SystemExit(1)
         return
     hydrate_credentials(args.root)
     if args.command in (None, "chat"):

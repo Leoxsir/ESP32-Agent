@@ -261,6 +261,15 @@ def create_server(root, port=8765):
                 elif len(parts)==4 and parts[:2]==['api','runs']:
                     run_id,action=parts[2:]
                     run=engine.store.project_run(run_id, data.get('project'))
+                    if action=='draw':
+                        from .drawing import draw
+                        reserve(run_id)
+                        try:
+                            self.send_data(draw(engine, run['project'], run_id, data.get('revision')))
+                        finally:
+                            with guard:
+                                jobs.discard(run_id)
+                        return
                     if action=='retry':
                         if run['status']!='failed' or not run.get('retryable'):
                             raise ValueError('当前没有可重试的模型请求')

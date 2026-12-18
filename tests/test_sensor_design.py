@@ -48,7 +48,7 @@ def synthetic_documents(project):
     return a,b,c
 
 
-class SensorDesignTests(unittest.TestCase):
+class SensorFixtures:
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
         self.root=prepare_workspace(Path(self.tmp.name))
@@ -71,6 +71,8 @@ class SensorDesignTests(unittest.TestCase):
     def create(self):
         return self.engine.create('Synthetic workflow test',workflow='esp32-sensor-design')
 
+
+class SensorDesignTests(SensorFixtures, unittest.TestCase):
     def test_three_gates_and_no_schematic_writes(self):
         with patch('forge.engine.make_provider',return_value=self.provider()):
             run=self.create()
