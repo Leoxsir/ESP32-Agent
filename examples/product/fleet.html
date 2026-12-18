@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>设备运维 · Forge</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:#18303d;font:14px/1.6 system-ui,sans-serif}
+main{max-width:1260px;margin:auto;padding:26px}header,.row,.tools,#stats,form{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row{justify-content:space-between}header{margin-bottom:20px}small,time,#sync{color:#597081;font-size:12px}
+header small{color:#007361;letter-spacing:2px;font-weight:700}h1,h2{margin:0}h1{font-size:27px}h2{font-size:16px}
+section,#stats>div{background:white;border:1px solid #dfe7ec;border-radius:14px;padding:18px;min-width:0}
+#stats>div{flex:1;padding:12px 18px}strong{display:block;font-size:26px}section{margin-top:16px}
+.grid{display:grid;grid-template-columns:1.6fr 1fr;gap:16px}select,input,button{font:inherit;padding:6px 9px;border:1px solid #d2dfe6;border-radius:7px;background:white;color:inherit;max-width:100%}
+button{background:#09695e;color:white;cursor:pointer}input{min-width:110px;flex:1}
+table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left;margin-top:10px}td,th{border-top:1px solid #edf1f3;padding:10px}
+th{color:#607784;font-size:12px;background:#f8fafb}td small{display:block;font-family:monospace}
+.scroll{overflow:auto;max-height:345px}em{display:inline-block;border-radius:6px;padding:2px 8px;font:inherit;background:#fff1e3;color:#a44612}
+.ok{color:#00705c;background:#e2f6ef}#events{max-height:280px;margin-top:10px}article{padding:9px 0;border-top:1px solid #edf1f3;overflow-wrap:anywhere}
+time{float:right}form{margin:12px 0;gap:6px}canvas{width:100%;height:240px;display:block;margin:14px 0}
+#legend span{margin-right:18px;font-weight:600}#message{color:#ac420e}
+@media(max-width:900px){.grid{display:block}main{padding:12px}section{padding:12px}#stats>div{padding:9px;white-space:nowrap}}
+</style>
+<main>
+<header><div><small>FORGE &nbsp; / &nbsp; ESP32</small><h1>设备运维</h1></div><span id="sync">连接本机服务中…</span></header>
+<div id="stats"></div>
+<section><div class="row"><h2>设备与通道</h2><small>显示最近一次采样 · 离线时保留最后读数</small></div>
+<div class="scroll"><table><thead><tr><th>设备 / 接入</th><th>状态</th><th>固件标签 / 配置</th><th>读数</th><th>最近采样</th></tr></thead><tbody id="boards"></tbody></table></div></section>
+<div class="grid"><section><div class="row"><h2>多设备趋势</h2><div class="tools">
+<select id="field" aria-label="测量值"></select><select id="range" aria-label="统计周期"><option value="600">10 分钟</option><option value="3600">1 小时</option><option value="86400">24 小时</option><option value="604800">7 天</option><option value="2592000">30 天</option></select>
+</div></div><canvas id="chart"></canvas><div id="legend"></div><small>按本地接收时间对齐 · 每个时间段保留最低与最高值</small></section>
+<section><h2>报警与维护</h2><form><select id="name" aria-label="维护对象"></select><input required id="memo" placeholder="记录检修内容" maxlength="500"><button>记录</button></form>
+<div id="message" role="status"></div><div id="events" class="scroll"></div></section></div>
+</main>
+<script>
+const $=id=>document.getElementById(id), labels={temperature_c:'温度 °C',humidity_pct:'湿度 %',adc_raw:'ADC 原始码',level:'电平',rc:'故障码'}
+const fields={2:['level'],3:['adc_raw'],7:['temperature_c','humidity_pct']}
+function add(parent,tag,text,cls=''){
+ const el=document.createElement(tag);el.textContent=text;el.className=cls;parent.append(el);return el
+}
+const stamp=t=>new Date(t*1000).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'})
+async function api(path,options){
+ const res=await fetch(path,options);if(!res.ok)throw Error();return res.json()
+}
+function render({boards,events,now}){
+ $('sync').textContent='● 本机监测 · '+stamp(now)
+ const healthy=boards.filter(b=>b.status==='在线').length
+ $('stats').replaceChildren()
+ for(const [title,count] of [['已登记',boards.length],['在线正常',healthy],['需关注',boards.length-healthy],['升级待复核',boards.filter(b=>b.pending).length]]){
+  add(add($('stats'),'div',title),'strong',count)
+ }
+ $('boards').replaceChildren()
+ for(const b of boards){
+  const tr=add($('boards'),'tr','')
+  add(add(tr,'td',b.name),'small',b.target+' · '+b.kind.toUpperCase())
+  add(add(tr,'td',''),'em',b.status,b.status==='在线'?'ok':'')
+  add(add(tr,'td',b.release+(b.pending?' · 待复核':'')),'small',b.plan)
+  const td=add(tr,'td','')
+  for(const c of b.channels){
+   const s=b.slots[c.slot]
+   add(td,'div',c.ref+'  '+(s?Object.entries(s.values).map(([k,v])=>labels[k]+' '+v).join('  /  '):'—'))
+  }
+  add(tr,'td',b.last?stamp(b.last):'—')
+ }
+ if(!$('name').length){
+  boards.forEach(b=>$('name').add(new Option(b.name,b.name)))
+  new Set(boards.flatMap(b=>b.channels.flatMap(c=>fields[c.mode]))).forEach(k=>$('field').add(new Option(labels[k],k)))
+  historyData()
+ }
+ $('events').replaceChildren()
+ for(const e of events){
+  const row=add($('events'),'article','')
+  add(row,'time',stamp(e.ts));add(row,'b',e.name+' · '+e.kind);add(row,'div',e.detail)
+ }
+}
+let data,request=0,loading=false
+function plot(){
+ if(!data)return
+ const canvas=$('chart'),w=canvas.clientWidth,h=canvas.clientHeight,r=devicePixelRatio||1
+ canvas.width=w*r;canvas.height=h*r
+ const ctx=canvas.getContext('2d');ctx.scale(r,r);ctx.font='12px system-ui';ctx.fillStyle='#617787'
+ $('legend').replaceChildren()
+ let lo=Infinity,hi=-Infinity
+ for(const s of data.series)for(const [,,a,b] of s.points)if(a!=null){lo=Math.min(lo,a);hi=Math.max(hi,b)}
+ if(lo===Infinity){ctx.fillText('所选时段暂无有效采样',14,110);return}
+ if(lo===hi){lo--;hi++}
+ const x=t=>53+(w-64)*(t-data.start)/(data.end-data.start),y=v=>12+(h-46)*(hi-v)/(hi-lo)
+ for(let i=0;i<=4;i++){
+  const v=lo+(hi-lo)*i/4
+  ctx.fillText(+v.toFixed(2),1,y(v)+4);ctx.fillStyle='#e5edf1';ctx.fillRect(50,y(v),w-50,1);ctx.fillStyle='#617787'
+ }
+ ctx.fillText(stamp(data.start),1,h-4);ctx.textAlign='right';ctx.fillText(stamp(data.end),w-3,h-4)
+ data.series.forEach((s,i)=>{
+  const color=['#008679','#4263d3','#c05c18','#964aa5'][i]||'hsl('+i*137+' 60% 38%)'
+  add($('legend'),'span','● '+s.name+' / '+s.ref).style.color=color
+  ctx.strokeStyle=ctx.fillStyle=color;ctx.lineWidth=1.8
+  let last
+  for(const [,t,a,b] of s.points){
+   if(a==null){last=null;continue}
+   ctx.beginPath()
+   if(last&&t-last.t<=Math.max(66,(data.end-data.start)/240))ctx.moveTo(x(last.t),y(last.b))
+   else ctx.moveTo(x(t),y(a))
+   ctx.lineTo(x(t),y(a));ctx.lineTo(x(t),y(b));ctx.stroke();ctx.fillRect(x(t)-1,y(b)-1,2,2)
+   last={t,b}
+  }
+ })
+}
+async function historyData(){
+ loading=true
+ const id=++request
+ try{
+  const result=await api('history?field='+$('field').value+'&seconds='+$('range').value)
+  if(id===request){data=result;plot()}
+ }catch{if(id===request){data=null;$('chart').width=1;$('legend').textContent='历史查询失败'}}
+ finally{if(id===request)loading=false}
+}
+async function refresh(){
+ try{render(await api('state'))}catch{$('sync').textContent='服务断开 · 页面数据已停止更新'}
+}
+$('field').onchange=$('range').onchange=historyData
+window.onresize=plot
+document.querySelector('form').onsubmit=async e=>{
+ e.preventDefault()
+ try{
+  await api('note',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('name').value,text:$('memo').value})})
+  $('memo').value='';$('message').textContent='';await refresh()
+ }catch{$('message').textContent='未保存，请检查记录和本机连接'}
+}
+refresh();setInterval(refresh,2500);setInterval(()=>{if(!loading)historyData()},30000)
+</script></html>

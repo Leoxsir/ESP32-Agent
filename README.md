@@ -2,7 +2,7 @@
 
 **面向个人硬件开发者的本地研发工作台。** 从一段需求开始，逐步确认传感器、ESP32 裸芯片和引脚，再整理外围电路、BOM、固件草稿与上位机协议。每一步保留可回看的输入、输出和人工审核记录。
 
-[快速开始](#立即运行) · [可复现案例](#可复现案例) · [工作台指南](docs/workbench.md) · [图形化上位机](docs/workbench.md#graphical-host) · [无线采集](docs/workbench.md#wireless) · [传感器设计](docs/esp32-sensor-workflow.md) · [架构说明](docs/architecture.md) · [集成计划](docs/integrations.md) · [提交历史](https://github.com/Leoxsir/ESP32-Agent/commits/main/)
+[快速开始](#立即运行) · [可复现案例](#可复现案例) · [工作台指南](docs/workbench.md) · [图形化上位机](docs/workbench.md#graphical-host) · [无线采集](docs/workbench.md#wireless) · [多设备运维](docs/workbench.md#fleet) · [传感器设计](docs/esp32-sensor-workflow.md) · [架构说明](docs/architecture.md) · [集成计划](docs/integrations.md) · [提交历史](https://github.com/Leoxsir/ESP32-Agent/commits/main/)
 
 ![白色三栏工作台，左侧为项目，中间为对话和终端，右侧为功能仿真和固件编辑器](docs/workbench-white-preview.jpg)
 
@@ -13,6 +13,7 @@
 | 第一次体验 | 选择 Mock 与 `full-stack`，在对话中输入 `/run 设计环境采集节点` | 两次人工确认后查看八个阶段和离线协议结果 |
 | 已有数据手册 | 配置模型，登记资料来源，输入 `/design 设计一个温湿度采集节点，使用 I²C 并预留调试接口` | 分三次确认外设、引脚和完整连接表。缺少证据时先补资料并修订 |
 | 对比固件节拍 | 打开 [默认工程](projects/demo/firmware/main/main.c) 和 [环境采集工程](projects/p_20261102_164521_328f11/firmware/main/main.c) | 示例循环延时分别为 1000 ms 和 500 ms，遥测内容为运行时间 |
+| 管理多块板卡 | 解压采集应用的 product.zip，按 [操作指南](examples/product/FLEET.md) 登记设备并运行 `python3 fleet.py monitor` | 查看状态、历史曲线及维护记录，另可在终端预检 Wi-Fi 分批升级 |
 | 验证上位机 | 运行 [协议检查](projects/demo/host/check_contract.py) 与 [离线回放](projects/demo/host/monitor.py) | 查看帧类型、序号、时间戳和异常输入处理 |
 
 **当前设计边界**　三次审核后可手动触发嘉立创单页原理图生成、网表回读、有限网名纠错和原理图 DRC。另行授权后可生成[独立 PCB 顶层初排](docs/integrations.md#pcb-placement)，重开核对板框、器件和焊盘。可选[双层自动布线与铺地](docs/integrations.md#pcb-routing)，生成[生产前预审报告](docs/integrations.md#pcb-preflight)，也可[自动比较多组布局与布线](docs/integrations.md#pcb-optimize)。源文件格式与时钟回流检查仍有未通过项。可用[ESP-IDF 编译、下载与串口验证](docs/workbench.md#idf-debug)调试已有板卡，通过[板卡诊断与复测](docs/workbench.md#board-diagnostics)对照串口异常、已审核网络和固件引脚。可在三次审核后[生成外设测试固件和验收报告](docs/workbench.md#peripheral-tests)，再为已适配的输入[生成周期采集应用和上位机](docs/workbench.md#product-firmware)。尚未完成实板烧录。示例工程中的 [硬件规格](projects/demo/hardware/design_spec.json) 保留待定字段，不能据此投板。
@@ -220,6 +221,8 @@ python3 projects/demo/host/monitor.py
 同步约定见 [AGENTS.md](AGENTS.md)。本机 Codex 通过 GitHub 连接器同步，提交说明中的 `Local-Commit` 对应原始本地提交，发布前逐一比对文件树摘要，克隆仓库不会自动启用后台同步。运行数据、导入资料与打包结果留在本机。遇到远端分叉、验证失败或凭据不可用时暂停推送，保留本地改动。
 
 ### 近期更新
+
+- **2026-12-17**　第十九阶段加入[多设备运维](docs/workbench.md#fleet)。串口、Wi-Fi、BLE 板卡可统一监测，按设备保存读数和报警。Wi-Fi 分批升级默认仅预检，遇到失败暂停。168 项测试通过，已用模拟数据和虚拟串口验证，尚未实板升级。
 
 - **2026-12-17**　第十八阶段加入[无线采集和 Wi-Fi OTA](docs/workbench.md#wireless)。按芯片能力提供 Wi-Fi 或 BLE 固件，保留 USB 串口。电脑网关提供局域网发现、无线仪表盘和可选 MQTT 转发。160 项测试通过，18 组无线配置编译成功。尚未实板验证，首次下载前请确认至少 4 MB Flash 并备份分区。
 

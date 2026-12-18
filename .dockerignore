@@ -46,6 +46,9 @@ projects/demo/hardware/eda/
 !examples/bringup/main/probes.h.in
 !examples/product/
 !examples/product/dashboard.html
+!examples/product/fleet.py
+!examples/product/fleet.html
+!examples/product/FLEET.md
 !examples/product/main.c
 !examples/product/inputs.h
 !examples/wireless/

@@ -88,8 +88,10 @@ def generate(folder,config):
         'project(forge_product)\n')
     if "transport" in config:
         wireless.integrate(folder,config)
-        for name in ("gateway.py","WIRELESS.md"):
-            (folder/name).write_bytes(wireless.source(name))
+        (folder/"WIRELESS.md").write_bytes(wireless.source("WIRELESS.md"))
+    (folder/"gateway.py").write_bytes(wireless.source("gateway.py"))
+    for name in ("fleet.py","fleet.html","FLEET.md"):
+        (folder/name).write_bytes((base/"examples/product"/name).read_bytes())
     (folder/"product.json").write_text(json.dumps(config,ensure_ascii=False,indent=2),encoding="utf-8")
     client=base/"examples/product/client.py"
     if not client.exists():
@@ -98,7 +100,7 @@ def generate(folder,config):
     (folder/"dashboard.html").write_text(dashboard(config),encoding="utf-8")
     (folder/"README.md").write_text(
         "# 采集固件\n\n目标芯片 "+config["target"]+"，配置 "+config["id"]+"。通道见 product.json。\n\n"
-        "无线工程请先阅读 WIRELESS.md。\n\n"
+        "多设备管理请阅读 [FLEET.md](FLEET.md)。无线工程请先阅读 WIRELESS.md。\n\n"
         "在已激活的 ESP-IDF 环境中运行 `idf.py -D IDF_TARGET="+config["target"]+" build`。"
         "核对引脚、电源和实际板卡，备份数据后再烧录。上电自动采集。\n\n"
         "图形上位机可用桌面 Chrome 或 Edge 打开 dashboard.html。请先关闭其他串口监视器。"

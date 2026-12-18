@@ -257,10 +257,11 @@ def local_server(relay):
     return server,"http://"+host+prefix
 
 
-async def bluetooth(relay):
+async def bluetooth(relay,address=None):
     from bleak import BleakClient,BleakScanner
     found=await BleakScanner.discover(timeout=5,return_adv=True,service_uuids=[SERVICE])
-    devices=[dev for dev,adv in found.values() if adv.local_name=="Forge-"+relay.cfg["id"]]
+    devices=[dev for dev,adv in found.values() if adv.local_name=="Forge-"+relay.cfg["id"]
+             and (not address or dev.address.upper()==address.upper())]
     if len(devices)!=1:
         raise RuntimeError("未找到唯一的匹配板卡")
     async with BleakClient(devices[0],timeout=60) as dev:

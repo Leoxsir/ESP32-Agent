@@ -13,7 +13,7 @@ def create_archive():
     release.mkdir(exist_ok=True)
     output = release / ("HardwareAgentForge-%s-source.zip" % VERSION)
     directories = ("forge", "config", "workflows", "web", "projects/demo", "packaging", "scripts", "tests", "docs", "skills", ".github/workflows")
-    explicit = ("examples/wireless/radio.h","examples/wireless/ble.h","examples/wireless/wifi.h","examples/wireless/gateway.py","examples/wireless/WIRELESS.md","examples/product/dashboard.html","examples/product/main.c","examples/product/inputs.h","examples/bringup/CMakeLists.txt","examples/bringup/main/CMakeLists.txt","examples/bringup/main/main.c","examples/bringup/main/probes.h.in","README.md", "pyproject.toml", "Dockerfile", "compose.yaml", ".dockerignore", ".gitignore", ".env.example")
+    explicit = ("examples/wireless/radio.h","examples/wireless/ble.h","examples/wireless/wifi.h","examples/wireless/gateway.py","examples/wireless/WIRELESS.md","examples/product/dashboard.html","examples/product/fleet.py","examples/product/fleet.html","examples/product/FLEET.md","examples/product/main.c","examples/product/inputs.h","examples/bringup/CMakeLists.txt","examples/bringup/main/CMakeLists.txt","examples/bringup/main/main.c","examples/bringup/main/probes.h.in","README.md", "pyproject.toml", "Dockerfile", "compose.yaml", ".dockerignore", ".gitignore", ".env.example")
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
         for name in explicit:
             archive.write(ROOT / name, "HardwareAgentForge/" + name)
