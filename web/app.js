@@ -149,10 +149,60 @@ function renderRun(run,feedback,revisionStage){
       const draw=node('button','生成 / 查看原理图','small-button primary');
       draw.disabled=state.busy;
       draw.onclick=()=>drawProject(run).catch(showError);
-      card.append(draw);
+      const pcb=node('button','PCB 初排','small-button');
+      pcb.disabled=state.busy;
+      pcb.onclick=()=>openPcb(run);
+      card.append(draw,pcb);
     }
     const b=node('button','查看输出资料','small-button');b.onclick=()=>openFiles().catch(showError);card.append(b);}
   return card;
+}
+function openPcb(run){
+  if(state.busy||state.run?.id!==run.id||state.project!==run.project)return;
+  const form=$('#pcb-form');
+  form.reset();
+  $('#pcb-version').textContent=run.project+' · 审核版本 '+run.revision;
+  $('#pcb-error').textContent='';
+  form.onsubmit=event=>{
+    event.preventDefault();
+    let board;
+    try{
+      board=JSON.parse($('#pcb-options').value.trim()||'{}');
+      if(!board||Array.isArray(board)||typeof board!=='object'||Object.keys(board).some(k=>!['fixed','near','keepouts'].includes(k)))throw Error();
+    }catch{
+      $('#pcb-error').textContent='请填写有效的 JSON 对象，仅可包含 fixed、near 和 keepouts。';return;
+    }
+    board.width_mm=$('#pcb-width').valueAsNumber;
+    board.height_mm=$('#pcb-height').valueAsNumber;
+    $('#pcb-dialog').close();
+    placeBoard(run,board).catch(showError);
+  };
+  modal('pcb-dialog');
+}
+async function placeBoard(run,board){
+  if(state.busy||state.run?.id!==run.id||state.project!==run.project||state.run.revision!==run.revision)return;
+  clearError();setBusy(true,'正在创建独立工程，重开 PCB 核对布局，请勿关闭嘉立创…');
+  try{
+    const r=await api('/api/runs/'+run.id+'/pcb',{project:run.project,revision:run.revision,board});
+    if(state.project!==run.project||state.run?.id!==run.id)return;
+    const response=await fetch(projectURL('download')+'?path='+encodeURIComponent(r.directory+'/board.svg'),{headers:{'X-Forge-Token':token}});
+    if(!response.ok)throw new Error('请在项目中查看 '+r.directory);
+    const image=node('img');image.alt='按回读焊盘和封装包络绘制的布局示意';
+    const url=URL.createObjectURL(new Blob([await response.arrayBuffer()],{type:'image/svg+xml'}));
+    image.src=url;image.className='board-preview';
+    $('#document-dialog').addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
+    $('#document-title').textContent='PCB 初排存档 · 未布线，禁止投板';
+    const body=$('#document-body');
+    body.replaceChildren(node('p',board.width_mm+' × '+board.height_mm+' mm · 重开核对 '+r.components+' 个器件、'+r.pads+' 个焊盘 · 飞线 '+(r.ratlines??'未知')),
+      node('p','PCB DRC '+r.drc+' · '+(r.violations??'未知')+' 条记录 '+JSON.stringify(r.rules)),
+      node('p','源文件格式'+(r.format_ok?'通过':'未通过')+' · '+JSON.stringify(r.format_summary.byCode||{})),
+      node('p',r.manifest),image,node('p',image.alt));
+    for(const file of ['board.svg','board.json','placement.json','pcb-report.json','pcb-pads.json','pcb-drc.json','pcb-format.json']){
+      const b=node('button','下载 '+file,'small-button');
+      b.onclick=()=>downloadFile({path:r.directory+'/'+file,name:file}).catch(showError);body.append(b);
+    }
+    modal('document-dialog');
+  }finally{setBusy(false);await refreshConversation(true);}
 }
 async function drawProject(run){
   if(state.busy||run.id!==state.run?.id||run.project!==state.project)return;

@@ -6,3 +6,9 @@
 .sheet-preview{overflow:auto;max-height:64vh;background:white;border:1px solid #d4dce5;margin:8px 0}
 #document-body .sheet-preview img{display:block;width:100%}
 #document-body .sheet-preview.is-large img{max-width:none;width:1800px}
+
+#pcb-dialog{width:min(540px,94vw)}
+#pcb-form{padding:18px;display:grid;gap:12px;line-height:1.55}
+#pcb-form textarea,.board-preview{display:block;width:100%;max-width:100%;height:auto}
+#pcb-form textarea{margin-top:6px;min-height:90px}
+#pcb-error{color:#ba3829}

@@ -53,6 +53,21 @@
   </section>
 </aside>
 </div>
+<dialog id="pcb-dialog">
+  <header><h2>PCB 顶层初排</h2><button data-close="pcb-dialog" class="icon-button">×</button></header>
+  <form id="pcb-form">
+    <p id="pcb-version"></p>
+    <p>首次执行将查询器件库，在嘉立创新建独立工程并重新绘制原理图。相同参数只显示存档。不会布线或生成生产文件。</p>
+    <label>板宽 mm <input id="pcb-width" type="number" min="0.01" max="500" step="any" required placeholder="例如 40"></label>
+    <label>板高 mm <input id="pcb-height" type="number" min="0.01" max="500" step="any" required placeholder="例如 30"></label>
+    <label>可选约束 JSON（左下角为原点，单位 mm）
+      <textarea id="pcb-options" rows="4" placeholder='{"fixed":{"J1":[20,2.7]},"near":{"C4":["U1","2"]},"keepouts":[[0,25,10,5]]}'></textarea>
+    </label>
+    <p>禁布区按 [左下角 x, y, 宽, 高] 填写，仅约束摆件，不限制铺铜和走线。射频和模组方案须提供禁布区。</p>
+    <p role="alert" id="pcb-error"></p>
+    <button type="submit" class="primary">授权独立初排 / 查看存档</button>
+  </form>
+</dialog>
 <dialog id="eda-dialog">
   <header><h2>嘉立创 EDA 专业版</h2><button data-close="eda-dialog" class="icon-button">×</button></header>
   <p>请先启动专业版客户端。检查仅打开隐藏副本，结果保存在当前对话中。</p>

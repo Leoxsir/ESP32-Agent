@@ -287,22 +287,27 @@ def generate(circuit, out, name):
                 format_summary=check.get("summary", {}))
 
 
+def approved_results(engine, project, run_id, revision):
+    run = engine.store.project_run(run_id, project)
+    results = run["results"]
+    gate = results.get("schematic_review", {})
+    if (run["status"] != "completed" or run["workflow"] != "esp32-sensor-design"
+            or revision != run["revision"] or revision != gate.get("revision")
+            or not all(results.get(k, {}).get("human_reviewed") is True
+                       for k in ("sensors_review", "pins_review", "schematic_review"))
+            or not {"sensors", "mcu_pins", "circuit"} <= gate.get("snapshots", {}).keys()):
+        raise ValueError("当前版本尚未通过三次审核，或页面已过期")
+    engine.check_review_snapshots(run, gate)
+    return results
+
+
 def draw(engine, project, run_id, revision):
     if not re.fullmatch("[a-f0-9]{12}", run_id) or type(revision) is not int:
         raise ValueError("无效运行或版本")
     projects = Projects(engine.root)
     root = projects.path(project)
     with engine.locked(), workspace_lock(root/".eda.lock"):
-        run = engine.store.project_run(run_id, project)
-        results = run["results"]
-        gate = results.get("schematic_review", {})
-        if (run["status"] != "completed" or run["workflow"] != "esp32-sensor-design"
-                or revision != run["revision"] or revision != gate.get("revision")
-                or not all(results.get(k, {}).get("human_reviewed") is True
-                           for k in ("sensors_review", "pins_review", "schematic_review"))
-                or not {"sensors", "mcu_pins", "circuit"} <= gate.get("snapshots", {}).keys()):
-            raise ValueError("当前版本尚未通过三次审核，或页面已过期")
-        engine.check_review_snapshots(run, gate)
+        results = approved_results(engine, project, run_id, revision)
         relative = f"artifacts/{run_id}/drawing-{revision}"
         out = projects.inside(project, relative)
         if (out/"report.json").is_file():

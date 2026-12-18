@@ -121,3 +121,19 @@ tools.register("device.identify", "读取设备身份，args: {}", identify_devi
 - 可选的电源域数据按[交付结构](../skills/esp32-sensor-design/references/deliverables.md)填写。该检查只核对声明数据与连接关系，不验证实际供电裕量、器件真实性、上电时序或 PCB 去耦距离。
 
 离线测试可执行 `python3 -B -m unittest discover -s tests -p test_sheet.py`。嘉立创 4.1.128 半离线独立 S3 样例包含六区、29 条参数标注、16 个电源与地符号、13 段母线和两条同网直连。关闭后重新打开，29 个器件无重叠，125 个物理脚、25 条网络与输入相符，原理图 DRC 无违规。格式校验另报默认 CANVAS 缺失。此样例仅验证绘图与回读，未进行实物或其他芯片实机验证。
+
+<a id="pcb-placement"></a>
+## 第九阶段 · 独立 PCB 初排
+
+在半离线模式下，完成三次人工审核后，点击结果卡上的「PCB 初排」，输入矩形板尺寸、可选约束，再授权创建。CLI 的等价操作如下。将 RUN_ID、项目名、版本和位号替换为当前设计的值。
+
+```sh
+python3 -m forge eda doctor
+python3 -m forge eda pcb RUN_ID --project demo --revision 0 --board '{"width_mm":40,"height_mm":30,"fixed":{"J1":[20,2.7]},"near":{"C4":["U1","2"]}}'
+python3 -B -m unittest discover -s tests
+```
+
+- 以板框左下角为原点，向右和向上为正，输入单位为 mm。板宽、板高均须大于 0 且不超过 500。fixed 固定封装原点，near 将器件靠近指定的同网非地焊盘，目标脚号用字符串。两者不能同时指定同一个器件。keepouts 可填 `[[0,25,10,5]]`，按 x、y、宽、高划出矩形摆件禁区。模组或声明射频功能的设计必须提供该约束。它不写入铜箔或走线禁区。
+- 重新核对审核快照，在独立新工程重绘原理图，检查网络、重叠和原理图 DRC 后导入空板。手工修改的旧原理图不会带入。按工程库封装包络留 30 mil 板边，搜索时预留 18 mil 间距，回读至少 16 mil。仅支持顶层，部分两脚阻容感允许旋转 180°。距离为焊盘中心直线距离。贪心搜索可能找不到可行解，须复核机械、散热、回流和射频要求。
+- 在项目的 `artifacts/<运行 ID>/pcb-<版本>-<约束摘要>/` 查看存档。board.json 为输入，placement.json 坐标为 mil，board.svg 按回读焊盘和封装包络近似绘制。pcb-report.json 记录工程路径及各项检查，pcb-pads.json、pcb-drc.json 和 pcb-format.json 保留明细。同版本相同参数只读存档，工程创建后中断会阻止重复创建。CLI 完成初排仍会在 DRC 或格式检查未通过时返回非零。
+- 使用已审核设计的主控位号、网络和实际封装，不预设 S3 引脚。嘉立创专业版 4.1.128 实测仅覆盖独立 ESP32-S3 裸片测试样例，外接 3.3 V、UART 和 Flash，无 RF 或 USB 验证。40 × 30 mm 为测试尺寸。重开后 29 个器件、125 个焊盘的编号和网络匹配。65 条飞线和 91 条 No Connection 属于不同统计口径。格式校验另报 5 条缺失字段、9 条 PAD_NET 引用错误，后者在 U1 封装段能找到同 ID 的 VIA，均关联 GND，仍需核实。未自动布线、铺铜或生成生产资料，禁止直接投板。

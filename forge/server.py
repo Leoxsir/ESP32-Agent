@@ -261,11 +261,13 @@ def create_server(root, port=8765):
                 elif len(parts)==4 and parts[:2]==['api','runs']:
                     run_id,action=parts[2:]
                     run=engine.store.project_run(run_id, data.get('project'))
-                    if action=='draw':
+                    if action in ('draw','pcb'):
+                        from .pcb import create
                         from .drawing import draw
                         reserve(run_id)
                         try:
-                            self.send_data(draw(engine, run['project'], run_id, data.get('revision')))
+                            args = (engine, run['project'], run_id, data.get('revision'))
+                            self.send_data(draw(*args) if action=='draw' else create(*args, data.get('board')))
                         finally:
                             with guard:
                                 jobs.discard(run_id)
