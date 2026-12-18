@@ -1,0 +1,1 @@
+# Load target-specific sdkconfig.defaults.<target> without changing other targets.

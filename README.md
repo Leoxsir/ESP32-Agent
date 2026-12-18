@@ -14,6 +14,7 @@
 | 已有数据手册 | 配置模型，登记资料来源，输入 `/design 设计一个温湿度采集节点，使用 I²C 并预留调试接口` | 分三次确认外设、引脚和完整连接表。缺少证据时先补资料并修订 |
 | 对比固件节拍 | 打开 [默认工程](projects/demo/firmware/main/main.c) 和 [环境采集工程](https://github.com/Leoxsir/ESP32-Agent/blob/main/projects/p_20261102_164521_328f11/firmware/main/main.c) | 示例循环延时分别为 1000 ms 和 500 ms，遥测内容为运行时间 |
 | 排查板卡异常 | 串口监视器 → 功能验证 → 诊断 → [查看修改与复测流程](docs/workbench.md#repair) | 对照已审核网络、预览差异、备份和保存，按实际下载记录核对回归条件 |
+| 温湿度 USB-C 方案 | [B1 选型与引脚审核](docs/environment-usb.md) · [33 个焊盘](docs/environment-pins.csv) | 推荐 ESP32-C3FH4X，USB 单线供电与通信，另留 UART0 恢复测试点，待第二次确认 |
 | 温湿度采集首审 | [查看 A1 草案](docs/environment-review.md)，用下方命令生成本地记录 | 复核传感器、电源、串口及待确认条件，原有工作流保持待审 |
 | 审查设计与实验 | 运行卡 → [设计审查与实验记录](docs/workbench.md#assurance) | 核对百分制证据评分、整改清单、模型预算、实测超限点和固件摘要，导出带校验清单的审查包 |
 | 查找设计经验 | 左侧「设计知识库」或 `/knowledge ESP32-C3`，详见[检索与引用](docs/workbench.md#knowledge) | 查看审核方案、器件连接、串口故障、复测和生产异常，选择摘要加入新需求 |
@@ -227,6 +228,8 @@ python3 projects/demo/host/monitor.py
 同步约定见 [AGENTS.md](https://github.com/Leoxsir/ESP32-Agent/blob/main/AGENTS.md)。本机 Codex 通过 GitHub 连接器同步，提交说明中的 `Local-Commit` 对应原始本地提交，发布前逐一比对文件树摘要，克隆仓库不会自动启用后台同步。运行数据、导入资料与打包结果留在本机。遇到远端分叉、验证失败或凭据不可用时暂停推送，保留本地改动。
 
 ### 近期更新
+
+- **2026-12-18**　第 29 阶段新增 [USB-C 温湿度采集方案](docs/environment-usb.md)。安装 pypdf 后在源码根目录执行 `python3 -B scripts/environment_pins.py demo --fetch`，读取厂商手册并生成独立的 B1 待审 JSON。已备齐同版资料可去掉 `--fetch`。不会批准工作台运行。环境采集项目在 ESP-IDF v6.1.1 的全新 C3 构建中已核对 USB Serial/JTAG 主控制台和 4 MB Flash。临时副本中运行 `python3 -B -m unittest discover -s tests` 通过 211 项测试，并从空资料目录重新生成 B1。固件仍为运行时间示例，未进行实板下载、枚举或传感器测试。
 
 - **2026-12-18**　第 28 阶段新增[温湿度采集 A1 草案](docs/environment-review.md)。在源码根目录运行 `python3 -B scripts/environment_review.py demo --fetch` 获取 Bosch 手册并生成独立待审记录。已有手册可用 `--pdf 文件路径` 替换 `--fetch`。脚本在项目 sources 保存原件，在 artifacts/environment-A1 保存 JSON，校验指定版本的文件摘要和协议版本、波特率。不会修改设计运行或代替人工确认。临时副本运行 `python3 -B -m unittest discover -s tests` 通过 207 项测试，包括手册变化、协议不符及上位机示例帧解析。未进行实物测量。
 

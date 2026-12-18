@@ -1,0 +1,34 @@
+Ref,PinNumber,PinName,Function,Net,Constraint,Datasource,Verification,Role,GPIO
+U1,1,LNA_IN,射频端口,,本版不开无线，射频终端方案待审,C25,待电路复核,rf,
+U1,2,VDD3P3,模拟电源,VDD3P3_RF,滤波与去耦,C26,手册,supply,
+U1,3,VDD3P3,模拟电源,VDD3P3_RF,滤波与去耦,C26,手册,supply,
+U1,4,XTAL_32K_P,I2C SDA,I2C_SDA,上拉至3.3V，不装外部32k晶体,C24,待实测,io,0
+U1,5,XTAL_32K_N,I2C SCL,I2C_SCL,上拉至3.3V，不装外部32k晶体,C24,待实测,io,1
+U1,6,GPIO2,启动绑带,STRAP2,建议上拉防毛刺,C31,待复核,strap,2
+U1,7,CHIP_EN,芯片使能,CHIP_EN,不得悬空，复位时序待核,C25,待复核,enable,
+U1,8,GPIO3,扩展预留,,不接外设,C24,预留,reserved,3
+U1,9,MTMS,JTAG复用预留,,不驱动外部负载,C24,预留,reserved,4
+U1,10,MTDI,JTAG复用预留,,不驱动外部负载,C24,预留,reserved,5
+U1,11,VDD3P3_RTC,RTC供电,VDD3V3,就近去耦,C26,手册,supply,
+U1,12,MTCK,JTAG复用预留,,不驱动外部负载,C24,预留,reserved,6
+U1,13,MTDO,JTAG复用预留,,不驱动外部负载,C24,预留,reserved,7
+U1,14,GPIO8,下载绑带,STRAP8,联合下载时为高,C31,待复核,strap,8
+U1,15,GPIO9,启动选择,BOOT_N,正常为高，按低复位进入下载时需GPIO8高,C31,待复核,strap,9
+U1,16,GPIO10,扩展预留,,不接外设,C24,预留,reserved,10
+U1,17,VDD3P3_CPU,数字供电,VDD3V3,就近去耦,C26,手册,supply,
+U1,18,VDD_SPI,封装内Flash供电,VDD_SPI,独立电源网，禁止当作GPIO11分配,C26,待复核,memory,
+U1,19,NC,未键合,,严禁连接,C15,手册,nc,
+U1,20,NC,未键合,,严禁连接,C15,手册,nc,
+U1,21,NC,未键合,,严禁连接,C15,手册,nc,
+U1,22,NC,未键合,,严禁连接,C15,手册,nc,
+U1,23,NC,未键合,,严禁连接,C15,手册,nc,
+U1,24,NC,未键合,,严禁连接,C15,手册,nc,
+U1,25,GPIO18,USB D-,USB_DM,使用默认极性,C24,待实测,usb_dm,18
+U1,26,GPIO19,USB D+,USB_DP,使用默认极性,C24,待实测,usb_dp,19
+U1,27,U0RXD,UART0恢复接收,U0RXD,仅3.3V测试点,C24,待实测,debug,20
+U1,28,U0TXD,UART0恢复发送,U0TXD,仅3.3V测试点,C24,待实测,debug,21
+U1,29,XTAL_N,主晶振负端,XTAL_N,40MHz,C25,待复核,clock,
+U1,30,XTAL_P,主晶振正端,XTAL_P,40MHz,C25,待复核,clock,
+U1,31,VDDA,模拟供电,VDD3V3,就近去耦,C26,手册,supply,
+U1,32,VDDA,模拟供电,VDD3V3,就近去耦,C26,手册,supply,
+U1,33,GND,裸露焊盘,GND,接地并复核封装散热焊盘,C26,待封装核验,ground,
