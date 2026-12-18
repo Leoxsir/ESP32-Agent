@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from forge.bench import Bench
-from forge.product import configure,generate
+from forge.product import configure,generate,dashboard
 from forge.product_client import command
 
 
@@ -20,6 +20,20 @@ class ProductTests(unittest.TestCase):
         self.cfg=configure(self.spec,self.options)
         self.reports=[]
         self.b=Bench(self.reports.append)
+
+    def test_dashboard_contains_only_selected_display_and_protocol_fields(self):
+        page=dashboard(self.cfg)
+        payload=page.split("const cfg=",1)[1].split(";\n",1)[0]
+        self.assertEqual(json.loads(payload),{k:self.cfg[k] for k in ("id","target","channels","period")})
+        self.assertNotIn("BME280",page)
+        self.assertNotIn("__FORGE_CONFIG__",page)
+        self.assertNotIn("<script src=",page)
+
+    def test_dashboard_labels_are_data(self):
+        self.cfg["channels"][0]["mpn"]="温度</script><script>unexpected()</script>"
+        page=dashboard(self.cfg)
+        self.assertEqual(page.count("</script>"),1)
+        self.assertEqual(json.loads(page.split("const cfg=",1)[1].split(";\n",1)[0])["channels"],self.cfg["channels"])
 
     def test_deterministic_config_and_exclusions(self):
         self.assertEqual(self.cfg["excluded"],["U2","ADC"])
@@ -59,6 +73,7 @@ class ProductTests(unittest.TestCase):
             self.assertNotIn("BME280",board)
             self.assertNotIn("run_probe",(folder/"main/inputs.h").read_text())
             self.assertTrue((folder/"client.py").is_file())
+            self.assertEqual((folder/"dashboard.html").read_text(encoding="utf-8"),dashboard(self.cfg))
 
     def start(self,period=None):
         line=self.b.begin("product",target=self.cfg["target"],config=self.cfg,period=period)

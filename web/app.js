@@ -570,6 +570,11 @@ async function openProduct(){
       if(action==='build'){
         $('#product-dialog').close();await idfOpen();
         $('#idf-kind').value='product';$('#idf-target').value=plan.target;idfState();
+      }else if(action==='dashboard'){
+        const saved=await peripheralAPI(action,request);
+        if(project!==state.project||session!==state.conversation?.id)return;
+        await downloadFile({path:saved.path,name:saved.file});
+        msg.textContent='已归档 · 用桌面 Chrome 或 Edge 打开 HTML，连接前请断开工作台串口。';
       }else if(action==='generate'){
         const saved=await peripheralAPI(action,request);
         msg.textContent='已归档至对话产物 · '+saved.file+' · 配置 '+config.id;
@@ -583,7 +588,7 @@ async function openProduct(){
       }
     }catch(error){msg.textContent=error.message;}
   }
-  for(const [id,action] of [['source','generate'],['build','build'],['sample','sample'],['set','set_period']])
+  for(const [id,action] of [['dashboard','dashboard'],['source','generate'],['build','build'],['sample','sample'],['set','set_period']])
     $('#product-'+id).onclick=()=>run(action);
   modal('product-dialog');
 }

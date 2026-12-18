@@ -111,6 +111,9 @@ def create_server(root, port=8765):
                 return config
             if config["id"]!=data.get("product_id"):
                 raise ValueError("采集配置已变化，请重新确认")
+            if action=="dashboard":
+                path=projects.archive(project,session,"outputs","dashboard.html",product.dashboard(config))
+                return dict(file=path.name,path=path.relative_to(projects.path(project)).as_posix())
             if action in ("sample","set_period"):
                 if action=="set_period" and type(data.get("period")) is not int:
                     raise ValueError("请输入轮间等待时间")

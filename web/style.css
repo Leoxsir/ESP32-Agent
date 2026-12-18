@@ -56,3 +56,4 @@
 #product-channels label{border-bottom:1px solid var(--line)}
 #product-control{background:#f4f7fa;padding:14px;border-radius:10px;margin-top:12px}
 #product-live,#product-message{white-space:pre-wrap;color:#23518e;line-height:1.6}
+#product-dialog footer{flex-wrap:wrap;gap:6px}

@@ -46,6 +46,14 @@ def configure(spec, options):
     return config
 
 
+def dashboard(config):
+    template=(resource_root()/"examples/product/dashboard.html").read_text(encoding="utf-8")
+    # Include only display and wire protocol fields. Treat all design labels as data.
+    view={key:config[key] for key in ("id","target","period","channels")}
+    payload=json.dumps(view,ensure_ascii=True,separators=(",",":")).replace("<","\\u003c")
+    return template.replace("__FORGE_CONFIG__",payload)
+
+
 def generate(folder,config):
     base=resource_root()
     main=folder/"main"
@@ -71,10 +79,14 @@ def generate(folder,config):
     if not client.exists():
         client=base/"forge/product_client.py"
     (folder/"client.py").write_bytes(client.read_bytes())
+    (folder/"dashboard.html").write_text(dashboard(config),encoding="utf-8")
     (folder/"README.md").write_text(
         "# 采集固件\n\n目标芯片 "+config["target"]+"，配置 "+config["id"]+"。通道见 product.json。\n\n"
         "在已激活的 ESP-IDF 环境中运行 `idf.py -D IDF_TARGET="+config["target"]+" build`。"
         "核对引脚、电源和实际板卡，备份数据后再烧录。上电自动采集。\n\n"
+        "图形上位机可用桌面 Chrome 或 Edge 打开 dashboard.html。请先关闭其他串口监视器。"
+        "点击连接串口并选择板卡，可查看实时曲线、设置报警阈值、临时调参和导出 CSV。"
+        "模拟演示和导入回放均为只读。请在关闭前导出数据。\n\n"
         "安装 pyserial 并关闭其他串口程序。运行 `python client.py --port PORT` 获取一轮数据。"
         "替换 PORT 为实物端口，打开端口可能触发复位。追加 `--period 3000` 临时设置轮间等待，重启恢复默认值。"
         "控制台使用 115200 JSONL。命令须按 client.py 的紧凑字段顺序编码。\n",encoding="utf-8")

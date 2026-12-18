@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forge · 数据采集台</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#172e33;background:#f3f6f5;--accent:#086e62;--line:#dce5e3}
+body{margin:0}header{background:#102f34;color:#fff}
+.wrap{max-width:1440px;margin:auto;padding:22px 4%}
+.bar,.group,footer,.head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar,.head{justify-content:space-between}
+.logo{width:34px;height:34px}
+h1,h2,p{margin:0}h1{font-size:20px;letter-spacing:.02em}h2{font-size:15px}
+small,.hint{color:#576d70;font-size:12px}header small{color:#b5d0cf}
+input,select,button{font:inherit;color:inherit;border:1px solid #cddad8;background:white;border-radius:8px;padding:7px 12px;max-width:100%}
+button{font-weight:550;white-space:nowrap;cursor:pointer}button:disabled{opacity:.5;cursor:default}
+button:hover:enabled{border-color:var(--accent);box-shadow:0 2px 4px #06332d12}
+.primary{background:var(--accent);color:white;border-color:transparent}
+header button{color:#193137}header .primary{color:#082b29;background:#81e7c6}
+#state{display:flex;align-items:center;gap:7px;font-size:13px}
+#state:before{content:"";width:8px;height:8px;border-radius:50%;background:#f2c679}
+#state[data-live=true]:before{background:#81e7c6}
+.panel,article{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;min-width:0}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;margin:14px 0}
+@media(min-width:820px){#cards:has(article:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}
+#cards article:only-child canvas{height:245px}
+article{border-top:3px solid var(--color);overflow-wrap:anywhere}
+.value{font-size:36px;font-variant-numeric:tabular-nums;letter-spacing:-.035em;font-weight:600}
+.unit{color:#607578;font-size:14px;margin-left:6px}
+canvas{display:block;width:100%;height:145px;margin:10px 0;cursor:crosshair}
+footer{justify-content:space-between;font-size:12px;color:#526e72;font-variant-numeric:tabular-nums}
+.flag{font-size:12px;border-radius:5px;color:#176a57;background:#edf7f3;padding:4px 8px}
+.warn{color:#a33d1d;background:#fff0e8}
+#notice{margin-top:14px;font-size:13px;overflow-wrap:anywhere}
+#notice:empty{display:none}
+#delay{width:100px}
+#playback{margin-top:14px;background:#e5efed}#seek{flex:1;min-width:110px;accent-color:var(--accent)}
+#events{max-height:155px;overflow:auto}
+.event{padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.event:last-child{border:none}
+#meta{font:12px ui-monospace,monospace;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+
+#settings{margin-top:10px}details{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+summary{cursor:pointer;color:#485e60;font-size:12px}
+.limits{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;font-size:12px;align-items:center}
+.limits input{width:90px;padding:4px}
+@media(max-width:760px){.wrap{padding:14px}.panel,article{padding:14px}.bar{gap:14px}.value{font-size:30px}}
+</style>
+<header><div class="wrap bar">
+<div class="group"><svg class="logo" viewBox="0 0 36 36" fill="none" stroke="#81e7c6" stroke-width="3" stroke-linejoin="round"><path d="M1 19h8L14 5l7 26 5-15 3 3h6"/></svg><div><h1>Forge &nbsp; 数据采集台</h1><small id="meta"></small></div></div>
+<div class="group"><span id="state" role="status">未连接</span><label><input type="checkbox" id="retry"> 自动重连</label><button id="connect" class="primary">连接串口</button></div>
+</div></header>
+<main class="wrap">
+<section class="panel">
+<div class="bar"><div><h2 id="source">实时监测</h2><small id="stats"></small></div>
+<div class="group"><button id="demo">模拟演示</button><button id="import">导入 CSV</button><input hidden type="file" id="file" accept=".csv"><button id="save">导出 CSV</button></div></div>
+<div class="bar" id="settings">
+<div class="group"><label>轮间等待 <input id="delay" type="number" min="1000" max="60000" step="1"> ms</label><button id="set">临时应用</button><button class="primary" id="sample">采集一轮</button></div>
+<label>曲线窗口 <select id="span"><option value="60">1 分钟</option><option value="300" selected>5 分钟</option><option value="1800">30 分钟</option><option value="3600">1 小时</option></select></label>
+</div>
+<p id="notice" role="status"></p>
+</section>
+<section class="panel group" id="playback" hidden>
+<button id="play">播放</button><select aria-label="回放速度" id="speed"><option value="1">1×</option><option value="5">5×</option><option value="20">20×</option></select>
+<input id="seek" type="range" min="0" value="0" aria-label="回放进度"><span id="position"></span><button id="exit">退出回放</button>
+</section>
+<div id="cards"></div>
+<section class="panel"><div class="head"><h2>报警与事件</h2><small>最近 100 条</small></div><div id="events" aria-live="polite"></div></section>
+<p class="hint" style="margin-top:12px">115200 波特 · 使用前请关闭其他串口程序。打开端口可能触发复位。数据仅保留在本页，关闭或切换前请导出 CSV。阈值只用于本地提示。</p>
+</main>
+<script>
+'use strict';
+const cfg=__FORGE_CONFIG__;
+const $=id=>document.getElementById(id);
+const channels=new Map(cfg.channels.map(c=>[c.slot,c]));
+const fields={2:['level'],3:['adc_raw'],7:['temperature_c','humidity_pct']};
+const info={level:['按键','电平','#ac611d',0,1],adc_raw:['ADC','原始码','#6751af',0,65535],
+  temperature_c:['温度','°C','#078374',-45,130],humidity_pct:['相对湿度','%RH','#2566b5',0,100]};
+const MAX=50000, cards=[], records=[], events=[];
+let mode='idle',selected=null,reader=null,ready=false,attempt=0,pending=null,lastSeq=-1,lastTime=-1;
+let timer=null,period=cfg.period,replay=[],cursor=0,playing=false,clock=0,origin='live',dirty=false;
+const integer=n=>Number.isSafeInteger(n)&&n>=0;
+const stamp=t=>new Date(t).toLocaleTimeString('zh-CN',{hour12:false});
+const notice=text=>$('notice').textContent=text;
+const node=(tag,text,cls)=>{const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;};
+$('meta').textContent=cfg.target.toUpperCase()+'  /  '+cfg.id+'  /  '+channels.size+' 通道';
+$('delay').value=period;
+function event(text,t=Date.now()){
+  events.unshift(stamp(t)+'　'+text);events.length=Math.min(100,events.length);
+  $('events').replaceChildren(...events.map(e=>node('div',e,'event')));
+}
+function state(text){$('state').textContent=text;$('state').dataset.live=String(ready);}
+function controls(){
+  const live=mode==='live',history=mode==='history';
+  $('connect').disabled=history||mode==='choosing'||mode==='closing';
+  $('connect').textContent=live?'断开':'连接串口';
+  $('retry').disabled=history;
+  $('demo').disabled=$('import').disabled=live||mode!=='idle';
+  $('sample').disabled=$('set').disabled=$('delay').disabled=!live||!ready||!!pending;
+  $('playback').hidden=!history;
+  $('settings').querySelector('.group').hidden=history;
+  $('save').disabled=!records.length;
+}
+function format(k,v){return v===undefined?'—':v.toFixed(k==='level'||k==='adc_raw'?0:2);}
+for(const ch of channels.values())for(const key of fields[ch.mode]){
+  const [title,unit,color,min,max]=info[key],el=node('article','');
+  el.style.setProperty('--color',color);
+  const head=node('div','','head'),flag=node('span','等待数据','flag'),name=ch.ref+' · '+title;
+  head.append(node('h2',name),flag);
+  const value=node('span','—','value'),line=node('div',''),plot=document.createElement('canvas'),foot=node('footer','');
+  line.append(value,node('span',unit,'unit'));
+  const detail=node('details',''),limits=node('div','','limits');
+  detail.append(node('summary','报警阈值 · 留空关闭'),limits);
+  const c={ch,key,name,color,min,max,value,plot,foot,flag,points:[],status:''};
+  for(const [k,title] of [['lo','下限'],['hi','上限']]){
+    const input=document.createElement('input');input.type='number';input.step='any';input.setAttribute('aria-label',name+title);
+    input.onchange=()=>{c[k]=input.value===''?null:Number(input.value);c.status='';render();};
+    limits.append(node('span',title),input);
+  }
+  plot.onmousemove=e=>{c.hover=e.offsetX;draw(c,now());};
+  plot.onmouseleave=()=>{c.hover=null;draw(c,now());};
+  el.append(head,node('small',ch.mpn+'　GPIO '+ch.gpios.join(' / ')),line,plot,foot,detail);
+  $('cards').append(el);cards.push(c);
+}
+function now(){return mode==='history'?clock:mode==='idle'&&records.length?records[records.length-1].t:Date.now();}
+function draw(c,t){
+  const canvas=c.plot,w=canvas.clientWidth,h=canvas.clientHeight,d=devicePixelRatio||1;
+  if(w<100)return;
+  if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);}
+  const g=canvas.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+  const start=t-Number($('span').value)*1000,pts=c.points.filter(p=>p.t>=start&&p.t<=t);
+  const good=pts.filter(p=>p.v!=null),vs=good.map(p=>p.v);
+  let lo=good.length?Math.min(...vs):c.min,hi=good.length?Math.max(...vs):c.max;
+  const low=lo,high=hi;
+  if(c.key==='level'){lo=0;hi=1;}
+  const pad=Math.max((hi-lo)*.12,c.key==='level'?0.08:c.key==='adc_raw'?1:.1);
+  const x=time=>46+(w-50)*(time-start)/(t-start),y=v=>8+(h-18)*(hi+pad-v)/(hi-lo+2*pad);
+  g.font='11px monospace';g.fillStyle='#647980';g.strokeStyle='#e7eeec';g.lineWidth=1;
+  for(let i=0;i<3;i++){
+    const v=lo+(hi-lo)*i/2,Y=y(v);if(hi===lo&&i>0)break;
+    g.fillText(v.toFixed(c.key==='adc_raw'?0:1),0,Y+4);
+    g.beginPath();g.moveTo(46,Y);g.lineTo(w,Y);g.stroke();
+  }
+  g.strokeStyle=c.color;g.fillStyle=c.color;g.lineWidth=2;g.lineJoin='round';g.beginPath();
+  let prev=null;
+  for(const p of pts){
+    if(p.v==null){prev=null;continue;}
+    if(!prev||p.gap||p.t-prev.t>p.period+5000)g.moveTo(x(p.t),y(p.v));
+    else {if(c.key==='level')g.lineTo(x(p.t),y(prev.v));g.lineTo(x(p.t),y(p.v));}
+    prev=p;
+  }
+  g.stroke();
+  let point=good[good.length-1];
+  if(c.hover!=null&&point)point=good.reduce((a,b)=>Math.abs(x(a.t)-c.hover)<Math.abs(x(b.t)-c.hover)?a:b);
+  if(point){g.beginPath();g.arc(x(point.t),y(point.v),3.5,0,Math.PI*2);g.fill();}
+  const label=point&&c.hover!=null?stamp(point.t)+' · '+format(c.key,point.v):good.length?'最低 '+format(c.key,low)+'　最高 '+format(c.key,high):'暂无数据';
+  c.foot.replaceChildren(node('span',stamp(start)),node('span',label),node('span',stamp(t)));
+}
+function render(){
+  const t=now();
+  for(const c of cards){
+    const p=c.points[c.points.length-1],v=p?.v;
+    const missing=mode==='live'&&ready&&(!p||p.t<connectedAt)&&t-connectedAt>period+5000;
+    const reason=missing?'通道无数据':c.lo!=null&&c.hi!=null&&c.lo>c.hi?'阈值反向':!p?'':p.rc?'错误 '+p.rc:
+      t-p.t>period+5000?'遥测超时':c.lo!=null&&v<c.lo?'低于下限':c.hi!=null&&v>c.hi?'高于上限':'';
+    if(c.status!==reason){event(c.name+' · '+(reason||'恢复正常'),t);c.status=reason;}
+    c.value.textContent=format(c.key,v);
+    c.flag.className='flag'+(reason?' warn':'');
+    c.flag.textContent=reason||(p?stamp(p.t):'等待数据');
+    draw(c,t);
+  }
+  $('stats').textContent=period+' ms 轮间等待　·　'+records.length+' / '+MAX+' 条'+(mode==='history'?'　·　只读':'');
+  $('save').disabled=!records.length;
+}
+function clear(){
+  records.length=events.length=0;$('events').replaceChildren();dirty=false;period=cfg.period;
+  for(const c of cards){c.points=[];c.status='';c.gap=false;}
+  notice('');
+}
+const replaceOK=()=>!dirty||confirm('将清空尚未导出的实时记录。继续？');
+function valid(r){
+  const ch=channels.get(r.slot);
+  return !!ch&&integer(r.t)&&r.t<8640000000000000&&integer(r.period)&&r.period>=1000&&r.period<=60000&&
+    Number.isSafeInteger(r.rc)&&typeof r.gap==='boolean'&&
+    (r.rc!==0||fields[ch.mode].every(k=>Number.isFinite(r[k])&&r[k]>=info[k][3]&&r[k]<=info[k][4]&&
+      (ch.mode===7||Number.isInteger(r[k]))));
+}
+function append(r){
+  if(records.length>=MAX){
+    records.splice(0,1000);
+    notice('已达到记录上限，最早 1000 条已移出。请及时导出。');
+  }
+  records.push(r);period=r.period;
+  if(mode==='live')dirty=true;
+  if(r.gap)for(const c of cards)c.gap=true;
+  for(const c of cards)if(c.ch.slot===r.slot){
+    c.points.push({t:r.t,v:r.rc?undefined:r[c.key],rc:r.rc,period:r.period,gap:c.gap});c.gap=false;
+    if(c.points.length>4000)c.points.splice(0,100);
+    if(r.rc&&c.status!=='错误 '+r.rc){event(c.name+' · 错误 '+r.rc,r.t);c.status='错误 '+r.rc;}
+    if(mode==='history'&&!r.rc&&c.status.startsWith('错误 ')){event(c.name+' · 恢复正常',r.t);c.status='';}
+  }
+}
+let gap=true,paint=0,connectedAt=0;
+function cancelRequest(reason){
+  if(!pending)return;
+  clearTimeout(pending.timeout);pending=null;notice(reason);controls();
+}
+function receive(line){
+  let f;try{f=JSON.parse(line);}catch{return;}
+  const p=f?.payload;
+  if(f?.version!==1||p?.app!=='forge_product'||!integer(f.seq)||!integer(f.timestamp_ms)||p.uptime_ms!==f.timestamp_ms||!integer(p.reply_to))return;
+  if(p.plan!==cfg.id||p.target!==cfg.target||p.channels!==channels.size){
+    ready=false;gap=true;state('配置不匹配');cancelRequest('已停止本次请求');controls();return;
+  }
+  if(!integer(p.period_ms)||p.period_ms<1000||p.period_ms>60000)return;
+  if(f.type==='hello'){connectedAt=Date.now();gap=true;lastSeq=lastTime=-1;cancelRequest('设备已重启');event('设备启动');}
+  if(f.seq<=lastSeq||f.timestamp_ms<lastTime)return;
+  const r={t:Math.max(Date.now(),records[records.length-1]?.t||0),period:p.period_ms,slot:p.slot,rc:f.type==='error'?p.rc:0,gap};
+  const ch=channels.get(p.slot),matching=pending&&pending.id===p.reply_to;
+  if(f.type==='telemetry'||(f.type==='error'&&ch)){
+    if(!ch)return;
+    if(f.type==='telemetry'){
+      if(ch.mode!==p.mode)return;
+      for(const k of fields[ch.mode])r[k]=p[k];
+    }else if(!p.rc)return;
+    if(!valid(r))return;
+    append(r);gap=false;
+    if(matching&&pending.ack&&!r.rc){
+      pending.slots.add(r.slot);
+      if(pending.slots.size===channels.size)cancelRequest('本轮 '+channels.size+' 个通道均已收到有效回包。');
+    }
+  }else if(!['hello','ack','error'].includes(f.type))return;
+  lastSeq=f.seq;lastTime=f.timestamp_ms;
+  if(matching&&f.type==='error')cancelRequest('设备报告错误，本轮未通过。');
+  if(matching&&f.type==='ack'&&p.op===pending?.op){
+    if(p.op==='set_period'&&p.period_ms===pending.ms)cancelRequest('设备已确认临时等待 '+p.period_ms+' ms。');
+    else if(p.op==='sample')pending.ack=true;
+  }
+  period=p.period_ms;ready=true;state('已匹配板卡');controls();
+  if(!paint)paint=requestAnimationFrame(()=>{paint=0;render();});
+}
+async function listen(port,run){
+  while(mode==='live'&&attempt===run){
+    let buffer='',drop=false;
+    const decoder=new TextDecoder();
+    try{
+      await port.open({baudRate:115200});
+      if(mode!=='live'||run!==attempt)break;
+      connectedAt=Date.now();gap=true;lastSeq=lastTime=-1;
+      state('等待匹配帧');event('串口已打开，等待匹配配置');controls();
+      reader=port.readable.getReader();
+      for(;;){
+        const {value,done}=await reader.read();
+        if(done||run!==attempt)break;
+        for(const c of decoder.decode(value,{stream:true})){
+          if(c==='\n'){if(!drop)receive(buffer);buffer='';drop=false;}
+          else if(buffer.length>=4096)drop=true;
+          else if(!drop)buffer+=c;
+        }
+      }
+    }catch(e){if(run===attempt)event('连接中断 · '+e.message);}
+    finally{
+      if(reader){reader.releaseLock();reader=null;}
+      ready=false;cancelRequest('设备断开，未重发命令。');controls();
+      try{await port.close();}catch{}
+    }
+    if(run!==attempt||!$('retry').checked)break;
+    state('正在重连');await new Promise(resolve=>setTimeout(resolve,3000));
+    if(!$('retry').checked)break;
+  }
+  selected=null;mode='idle';state('未连接');controls();render();
+}
+$('connect').onclick=async()=>{
+  if(mode==='live'){
+    mode='closing';attempt++;state('正在断开');controls();
+    if(reader)await reader.cancel().catch(()=>{});
+    return;
+  }
+  if(!navigator.serial){notice('当前浏览器没有串口接口，请用桌面 Chrome 或 Edge 打开本地文件。');return;}
+  if(!replaceOK())return;
+  mode='choosing';controls();
+  try{selected=await navigator.serial.requestPort();}
+  catch{mode='idle';controls();return;}
+  clear();mode='live';origin='live';$('source').textContent='实时监测';state('正在连接');controls();
+  await listen(selected,++attempt);
+};
+async function send(op){
+  if(mode!=='live'||!ready||pending||!selected?.writable)return;
+  const ms=Number($('delay').value);
+  if(op==='set_period'&&(!integer(ms)||ms<1000||ms>60000)){notice('请输入 1000–60000 的整数毫秒数。');return;}
+  const id=crypto.getRandomValues(new Uint32Array(1))[0]%999999999+1;
+  const payload={plan:cfg.id,op};if(op==='set_period')payload.ms=ms;
+  const line=JSON.stringify({version:1,type:'command',seq:id,timestamp_ms:0,payload})+'\n';
+  pending={id,ms,op,slots:new Set(),timeout:setTimeout(()=>cancelRequest('等待回包超时，请核对设备状态。'),20000)};
+  notice('等待设备确认…');controls();
+  let writer;
+  try{writer=selected.writable.getWriter();await writer.write(new TextEncoder().encode(line));}
+  catch(e){cancelRequest('发送失败 · '+e.message);}
+  finally{writer?.releaseLock();}
+}
+$('sample').onclick=()=>send('sample');$('set').onclick=()=>send('set_period');
+const header='source,plan,time_ms,slot,period_ms,rc,temperature_c,humidity_pct,adc_raw,level,gap';
+const columns=['t','slot','period','rc','temperature_c','humidity_pct','adc_raw','level'];
+$('save').onclick=()=>{
+  const lines=(mode==='history'?replay:records).map(r=>[origin,cfg.id,...columns.map(k=>r[k]??''),Number(r.gap)].join(','));
+  const url=URL.createObjectURL(new Blob([header+'\n'+lines.join('\n')+'\n'],{type:'text/csv'}));
+  const a=node('a','');a.href=url;a.download='forge-'+origin+'-'+cfg.id+'-'+Date.now()+'.csv';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);dirty=false;
+};
+function parseCSV(text){
+  const lines=text.trim().split(/\r?\n/);
+  if(lines.shift()!==header||!lines.length||lines.length>MAX)throw Error('需要本上位机导出的 CSV，最多 50000 条。');
+  let last=-1,source;
+  const rows=lines.map((line,i)=>{
+    const [kind,plan,...values]=line.split(','),fail=()=>{throw Error('CSV 第 '+(i+2)+' 行格式或配置不匹配。');};
+    if(!['demo','live'].includes(kind)||source&&kind!==source||plan!==cfg.id||values.length!==9)fail();
+    source=kind;
+    const marker=values.pop();
+    if(!['0','1'].includes(marker))fail();
+    const r={gap:marker==='1'};
+    values.forEach((v,j)=>{if(v!==''){if(!/^-?\d+(\.\d+)?$/.test(v)||!Number.isFinite(Number(v)))fail();r[columns[j]]=Number(v);}});
+    if(!valid(r)||r.t<last)fail();
+    const allowed=r.rc?[]:fields[channels.get(r.slot).mode];
+    if(columns.slice(4).some(k=>k in r&&!allowed.includes(k)))fail();
+    last=r.t;return r;
+  });
+  return {rows,source};
+}
+function seek(t){
+  if(!cursor||t<clock){clear();cursor=0;}
+  clock=t;
+  while(cursor<replay.length&&replay[cursor].t<=t)append(replay[cursor++]);
+  $('seek').value=String(t-replay[0].t);
+  $('position').textContent=stamp(t)+' · '+cursor+' / '+replay.length;
+  render();
+}
+function pause(){playing=false;$('play').textContent='播放';}
+function historyMode(rows,source){
+  pause();mode='history';replay=rows;cursor=0;origin=source;
+  $('source').textContent=source==='demo'?'模拟演示 · 合成数据':'历史回放 · CSV';
+  $('seek').max=String(rows[rows.length-1].t-rows[0].t);
+  state('只读回放');seek(rows[rows.length-1].t);controls();
+  event((source==='demo'?'模拟演示':'历史回放')+' · '+rows.length+' 条记录，拖动进度条或点击播放。');
+}
+$('import').onclick=()=>{if(replaceOK())$('file').click();};
+$('file').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  try{
+    if(file.size>12000000)throw Error('文件过大');
+    const data=parseCSV(await file.text());
+    if(mode==='idle')historyMode(data.rows,data.source);
+  }catch(err){notice(err.message);}
+};
+$('demo').onclick=()=>{
+  if(!replaceOK())return;
+  const end=Date.now(),rows=[];
+  for(let i=0;i<=150;i++)for(const c of channels.values()){
+    const t=end-(150-i)*2000,a=i/14+c.slot,b=Math.sin(i*13.4)*.15;
+    const r={t,period:2000,slot:c.slot,rc:0,gap:false};
+    if(c.mode===7){r.temperature_c=+(24+Math.sin(a)*1.3+b).toFixed(2);r.humidity_pct=+(52+Math.cos(a*.85)*4+b).toFixed(2);}
+    else if(c.mode===3)r.adc_raw=Math.round(1600+420*Math.sin(a)+b*1300);
+    else r.level=i%40<10?1:0;
+    rows.push(r);
+  }
+  historyMode(rows,'demo');
+};
+$('exit').onclick=()=>{pause();mode='idle';replay=[];clear();$('source').textContent='实时监测';state('未连接');controls();render();};
+$('seek').oninput=e=>{pause();seek(replay[0].t+Number(e.target.value));};
+$('play').onclick=()=>{
+  if(playing){pause();return;}
+  if(cursor===replay.length)seek(replay[0].t);
+  playing=true;timer=performance.now();$('play').textContent='暂停';
+};
+$('span').onchange=render;
+window.addEventListener('resize',render);
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+setInterval(()=>{
+  if(playing){
+    const next=Math.min(replay[replay.length-1].t,clock+(performance.now()-timer)*Number($('speed').value));
+    timer=performance.now();seek(next);if(cursor===replay.length)pause();
+  }else if(mode==='live')render();
+},500);
+controls();render();event('已加载通道配置，连接串口或选择模拟演示。');
+</script>
+</html>

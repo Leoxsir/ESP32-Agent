@@ -2,7 +2,7 @@
 
 **面向个人硬件开发者的本地研发工作台。** 从一段需求开始，逐步确认传感器、ESP32 裸芯片和引脚，再整理外围电路、BOM、固件草稿与上位机协议。每一步保留可回看的输入、输出和人工审核记录。
 
-[快速开始](#立即运行) · [可复现案例](#可复现案例) · [工作台指南](docs/workbench.md) · [传感器设计](docs/esp32-sensor-workflow.md) · [架构说明](docs/architecture.md) · [集成计划](docs/integrations.md) · [提交历史](https://github.com/Leoxsir/ESP32-Agent/commits/main/)
+[快速开始](#立即运行) · [可复现案例](#可复现案例) · [工作台指南](docs/workbench.md) · [图形化上位机](docs/workbench.md#graphical-host) · [传感器设计](docs/esp32-sensor-workflow.md) · [架构说明](docs/architecture.md) · [集成计划](docs/integrations.md) · [提交历史](https://github.com/Leoxsir/ESP32-Agent/commits/main/)
 
 ![白色三栏工作台，左侧为项目，中间为对话和终端，右侧为功能仿真和固件编辑器](docs/workbench-white-preview.jpg)
 
@@ -220,6 +220,8 @@ python3 projects/demo/host/monitor.py
 同步约定见 [AGENTS.md](AGENTS.md)。本机 Codex 通过 GitHub 连接器同步，提交说明中的 `Local-Commit` 对应原始本地提交，发布前逐一比对文件树摘要，克隆仓库不会自动启用后台同步。运行数据、导入资料与打包结果留在本机。遇到远端分叉、验证失败或凭据不可用时暂停推送，保留本地改动。
 
 ### 近期更新
+
+- **2026-12-17**　第十七阶段新增[图形化上位机](docs/workbench.md#graphical-host)。在「业务固件」中单独下载 dashboard.html 或随 product.zip 获取，支持实时多通道曲线、阈值报警、串口重连、临时调参、CSV 导出与只读回放。151 项测试通过，Edge 使用模拟串口联调，未验证实物热插拔。
 
 - **2026-12-17**　第十六阶段加入[周期采集业务固件](docs/workbench.md#product-firmware)。支持 SHT3x、按键、ADC 通道配置、FreeRTOS 采集任务、串口调参、错误恢复提示和独立 Python 上位机。149 项测试通过，11 个 ESP32 目标完成合成配置编译，串口交互使用伪串口，尚未实板验证。
 

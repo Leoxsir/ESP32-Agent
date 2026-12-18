@@ -45,5 +45,6 @@ projects/demo/hardware/eda/
 !examples/bringup/main/CMakeLists.txt
 !examples/bringup/main/probes.h.in
 !examples/product/
+!examples/product/dashboard.html
 !examples/product/main.c
 !examples/product/inputs.h
