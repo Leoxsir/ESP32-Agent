@@ -65,6 +65,8 @@
     </label>
     <p>禁布区按 [左下角 x, y, 宽, 高] 填写，仅约束摆件，不限制铺铜和走线。射频和模组方案须提供禁布区。</p>
     <label><input type="checkbox" id="pcb-route"> 同时授权在新工程中自动布线和双层铺地</label>
+    <label><input type="checkbox" id="pcb-optimize" disabled> 授权自动比较，最多新建 4 个独立工程</label>
+    <p>比较模式会依次执行布局、布线、铺地和重开检查，可能需要数分钟。候选仅供复核，不会修改原工程或下单。</p>
     <p>可在 JSON 中用 memory_clock 指定存储器时钟网络名数组，用 top_signals 指定其他顶层信号数组并提高底层布线代价。按实际网名填写。power_top 设为 true 时只允许顶层电源走线，可能无法完成布线。</p>
     <p>实验功能。仅适用单一地网络、无射频和 USB 的裸片方案。含摆件禁区时不执行。须人工复核线宽、回流、时序和封装。</p>
     <p role="alert" id="pcb-error"></p>

@@ -87,7 +87,7 @@ def inside(config, plan):
         occupied.append((x-a,y-b,x+a,y+b))
 
 
-def place(parts, geometry, layout, sheet_input, config):
+def place(parts, geometry, layout, sheet_input, config, *, profile="baseline"):
     w,h = validate_config(config)
     by_ref = {p["ref"]:p for p in parts}
     groups = {p["ref"]:p.get("group","other") for p in layout}
@@ -106,6 +106,10 @@ def place(parts, geometry, layout, sheet_input, config):
         if ref in fixed: return 0
         if ref == core: return 1
         if re.match(r"^(J|CN|P)\d",ref): return 2
+        if profile in ("source","return") and (len(p["pads"]) == 2 and
+                any(pad["net"] in config.get("memory_clock",[]) for pad in p["pads"])):
+            # Place series elements before the memory IC or just after its package.
+            return 2.5 if profile == "source" else 3.5
         if ref in near: return 3
         if group == "clock": return 4
         if group == "rf": return 5

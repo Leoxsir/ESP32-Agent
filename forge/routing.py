@@ -33,7 +33,7 @@ return {lines,vias,pours,fills};
 """
 
 
-def strategy(circuit, board):
+def strategy(circuit, board, *, profile="baseline", focus=None):
     """Use reviewed blocks, never match nets by ESP32 variant or GPIO number."""
     if board.get("keepouts"):
         raise ValueError("当前禁布区仅限制器件，不能自动限制走线和铺铜，请保留初排")
@@ -89,6 +89,24 @@ def strategy(circuit, board):
     cfg = dict(layers=[dict(id=1,use="signal"),dict(id=2,use="signal",cost=3 if top else 1.3)],
                rules=dict(clearance=6,padClearance=6,width=6,edge=16,via=dict(d=24,h=12)),
                classes=classes,pours=[dict(layer=i,net=ground) for i in (1,2)],rounds=5)
+    if focus:
+        if focus not in {row["name"] for row in circuit["nets"]} or focus == ground:
+            raise ValueError("单网调整目标不属于当前设计的非地网络")
+        group = next((c for c in classes if focus in c["nets"]),None)
+        if group is not None:
+            group["nets"].remove(focus)
+            if not group["nets"]:
+                classes.remove(group)
+        kind = "focus_power" if focus in grouped["power"] else "focus_signal"
+        options = power_options if kind=="focus_power" else dict(width=6)
+        classes.insert(0,dict(options,name=kind,nets=[focus],priority=112,layers=[1]))
+    if profile == "source":
+        cfg["layers"][1]["cost"] = 3
+    elif profile == "return":
+        cfg["layers"][1]["cost"] = 5
+        power_options = next((c for c in classes if c["name"]=="power"),None)
+        if power_options:
+            power_options["viaCost"] = 120
     if ground != "GND":
         cfg["ground"] = dict(pattern=ground)
     return dict(optimization=2,existingPrimitiveMode="keep",engineConfig=cfg)
@@ -171,11 +189,11 @@ def verify(props, copper, drc, ratlines):
                 vias=len(copper["vias"]),fills=len(fills),production_ready=False)
 
 
-def generate(circuit, out, board):
+def generate(circuit, out, board, *, profile="baseline", focus=None):
     from . import pcb, board_preview, plane_review, preflight
-    props = strategy(circuit,board)
+    props = strategy(circuit,board,profile=profile,focus=focus)
     ground = props["engineConfig"]["pours"][0]["net"]
-    before = pcb.generate(circuit,out,board)
+    before = pcb.generate(circuit,out,board,profile=profile)
     write_json(out/"before-routing.json",before)
     if before["drc"] not in ("failed","passed") or set(before["rules"]) - {"No Connection"}:
         raise ValueError("初排存在非连接类 DRC 问题或未完成检查，已停止布线")

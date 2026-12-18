@@ -56,7 +56,7 @@ def check_result(config, netlist, plan, parts, outlines):
     return count
 
 
-def generate(circuit, out, config):
+def generate(circuit, out, config, *, profile="baseline"):
     w,h = validate_config(config)
     write_json(out/"board.json",config)
     report = drawing.generate(circuit,out,"Forge-PCB-"+uuid.uuid4().hex[:10])
@@ -91,7 +91,7 @@ def generate(circuit, out, config):
             raise ValueError("导入包含预旋转器件，需手动布局")
         geometry = call(api.GEOMETRY, ids=sorted({p["foot"]["uuid"] for p in parts}))
         write_json(out/"geometry.json",geometry)
-        plan = place(parts,geometry,layout,circuit["sheet_input"],config)
+        plan = place(parts,geometry,layout,circuit["sheet_input"],config,profile=profile)
         write_json(out/"placement.json",plan)
         ids = {p["ref"]:p["id"] for p in parts}
         if call(api.PLACE,w=w,h=h,plan=[dict(row,id=ids[row["ref"]]) for row in plan]) is not True:
@@ -125,7 +125,7 @@ def generate(circuit, out, config):
                 rules=dict(Counter(i.get("errorType","?") for i in drc["violations"])),config=config)
 
 
-def create(engine, project, run_id, revision, config, *, route=False):
+def create(engine, project, run_id, revision, config, *, route=False, optimize=False):
     if not re.fullmatch("[a-f0-9]{12}",run_id) or type(revision) is not int:
         raise ValueError("无效运行或版本")
     validate_config(config)
@@ -139,15 +139,24 @@ def create(engine, project, run_id, revision, config, *, route=False):
         circuit = sheet.reviewed(results["circuit"]["deliverable"],pins)
         action = "route" if route else "pcb"
         builder = generate
-        if route:
+        if route or optimize:
             from .routing import generate as builder
+            if optimize:
+                action = "optimize"
+                from .optimize import generate as builder
             if not pins["mcu"]["bare_chip"] or set(pins["mcu"]["required_blocks"]) & {"rf","usb"}:
                 raise ValueError("模组、射频和 USB 需单独约束，请保留初排")
         relative = f"artifacts/{run_id}/{action}-{revision}-{digest(config)[:12]}"
         out = projects.inside(project,relative)
         report = out/f"{action}-report.json"
         if report.is_file():
-            return json.loads(report.read_text(encoding="utf-8"))
+            cached = json.loads(report.read_text(encoding="utf-8"))
+            if optimize:
+                from .optimize import compare
+                actual = compare(out)
+                if any(cached.get(k)!=v for k,v in actual.items()):
+                    raise ValueError("候选存档已变化，请检查预审数据，已停止显示旧推荐")
+            return cached
         if (out/"created.json").exists():
             raise ValueError(f"已有未完成的独立工程，请核对 {relative}/created.json，未重复创建")
         out.mkdir(parents=True,exist_ok=True)

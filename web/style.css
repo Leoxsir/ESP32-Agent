@@ -12,3 +12,7 @@
 #pcb-form textarea,.board-preview{display:block;width:100%;max-width:100%;height:auto}
 #pcb-form textarea{margin-top:6px;min-height:90px}
 #pcb-error{color:#ba3829}
+.compare-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
+.compare-gallery figure{margin:0;overflow:hidden;border-radius:10px;background:#102434;color:#fff}
+.compare-gallery img{width:100%;display:block}
+.compare-gallery figcaption{padding:9px 12px}

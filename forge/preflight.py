@@ -53,13 +53,17 @@ def review(out):
     groups = {c["name"]:c["nets"] for c in cfg["classes"]}
     ground = cfg["pours"][0]["net"]
     clocks = groups.get("clock",[])+groups.get("memory_clock",[])
-    power = groups.get("power",[])
+    power = groups.get("power",[])+groups.get("focus_power",[])
     metrics = screen(board,copper,power)
     stats = routing.lengths(copper)
     checks = routing.verify(props,copper,drc,outline.get("ratlines"))["checks"]
     previous = read("routing-checks")
     for name in ("persisted","original_vias"):
         checks[name] = previous.get(name) is True
+    focused = groups.get("focus_power",[])+groups.get("focus_signal",[])
+    if focused:
+        checks["focused_top"] = all(n in stats and stats[n]["layers"]==[1] and not stats[n]["vias"]
+                                     for n in focused)
     checks["source_format"] = fmt.get("ok") is True and fmt["summary"].get("error")==0
     checks["dfm_screen"] = all(row["passed"] for row in metrics.values())
     checks["power_evidence"] = bool(power) and all(n in stats for n in power)

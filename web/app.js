@@ -5,7 +5,8 @@ const state = {projects:[], project:null, conversation:null, run:null, events:[]
   terminalJobs:new Map(), terminalLogs:new Map(), serialLogs:new Map(), serialCursor:new Map(),
   terminalTab:'terminal', virtualConnected:false, serialConnected:false, pollBusy:false, design:null};
 const statusNames = {ready:'待执行',running:'执行中',waiting_approval:'等待确认',completed:'已完成',failed:'失败',rejected:'已拒绝'};
-const eventNames = {'route.started':'开始独立布线','route.finished':'已保存布线检查报告','route.failed':'自动布线中断',
+const eventNames = {'optimize.started':'开始比较布局与布线','optimize.finished':'已归档候选比较','optimize.failed':'方案比较中断',
+  'route.started':'开始独立布线','route.finished':'已保存布线检查报告','route.failed':'自动布线中断',
   'pcb.started':'开始 PCB 初排','pcb.finished':'已保存 PCB 初排报告','pcb.failed':'PCB 初排中断',
   'eda.started':'开始生成原理图','eda.finished':'已生成原理图与核对报告','eda.failed':'原理图生成失败','run.created':'已建立工作流','step.started':'开始阶段','model.response':'模型回复已返回',
   'model.summary':'阶段摘要','tool.result':'工具执行','step.completed':'阶段产物已归档','approval.requested':'等待你的确认',
@@ -163,6 +164,12 @@ function openPcb(run){
   if(state.busy||state.run?.id!==run.id||state.project!==run.project)return;
   const form=$('#pcb-form');
   form.reset();
+  const compare=$('#pcb-optimize');
+  compare.disabled=true;
+  $('#pcb-route').onchange=event=>{
+    compare.disabled=!event.target.checked;
+    if(compare.disabled)compare.checked=false;
+  };
   $('#pcb-version').textContent=run.project+' · 审核版本 '+run.revision;
   $('#pcb-error').textContent='';
   form.onsubmit=event=>{
@@ -179,16 +186,62 @@ function openPcb(run){
     const route=$('#pcb-route').checked;
     if(route&&board.keepouts?.length){$('#pcb-error').textContent='含摆件禁区时只能初排。';return;}
     $('#pcb-dialog').close();
-    placeBoard(run,board,route).catch(showError);
+    placeBoard(run,board,route,route&&compare.checked).catch(showError);
   };
   modal('pcb-dialog');
 }
-async function placeBoard(run,board,route){
+function showComparison(r){
+  const body=$('#document-body');
+  const best=r.candidates.find(c=>c.profile===r.winner);
+  $('#document-title').textContent='PCB 自动比较 · 未放行';
+  body.replaceChildren(node('h3',best?'优先复核 · '+best.label:'可比方案不足，未推荐'),
+    node('p','最差时钟地铜覆盖 45 分，时钟总长 25 分，电源最窄线宽和过孔数各 15 分。'));
+  function download(file,label){
+    const b=node('button',label,'small-button');
+    b.onclick=()=>downloadFile({path:r.directory+'/'+file,name:file.split('/').pop()}).catch(showError);
+    return b;
+  }
+  body.append(download('comparison.md','下载对比报告'),download('optimize-report.json','下载评分数据'));
+  const gallery=node('div',undefined,'compare-gallery');
+  const dialog=$('#document-dialog'),urls=[];
+  dialog.addEventListener('close',()=>urls.forEach(url=>URL.revokeObjectURL(url)),{once:true});
+  body.append(node('p','绿色为底层地铜，黄色为顶层关键时钟，红色为未覆盖采样点。'),gallery);
+  for(const c of r.candidates){
+    if(c.clocks?.length){
+      const figure=node('figure'),image=node('img');
+      image.alt=c.label+'地铜覆盖图';
+      const caption=node('figcaption',c.label+' · '+(c.score==null?'未参评':c.score+' 分'));
+      figure.append(image,caption);gallery.append(figure);
+      const path=r.directory+'/'+c.profile+'/return-path.svg';
+      fetch(projectURL('download')+'?path='+encodeURIComponent(path),{headers:{'X-Forge-Token':token}})
+        .then(async response=>{
+          if(!response.ok)throw Error();
+          const bytes=await response.arrayBuffer();
+          if(!dialog.open||!gallery.isConnected)return;
+          const url=URL.createObjectURL(new Blob([bytes],{type:'image/svg+xml'}));
+          urls.push(url);image.src=url;
+        }).catch(()=>{caption.textContent+=' · 预览不可用';});
+    }
+    body.append(node('h3',c.label+' · '+(c.score==null?'未参评':c.score+' 分')));
+    if(c.rejected.length)body.append(node('p',c.rejected.join('、')));
+    if(c.coverage==null)continue;
+    body.append(node('p','飞线 '+c.ratlines+' · DRC '+c.violations+' · 地铜覆盖 '+(100*c.coverage).toFixed(2)+'% · 时钟 '+c.clock+' mm · 电源 '+c.power+' mil · 过孔 '+c.vias));
+    if(c.focus.length)body.append(node('p','单网调整 '+c.focus.join('、')));
+    if(c.blockers.length)body.append(node('p','待复核 '+c.blockers.join('、')));
+    for(const [file,label] of [['preflight.md','预审'],['routing.svg','走线图'],['route-report.json','工程路径与检查记录']]){
+      body.append(download(c.profile+'/'+file,label));
+    }
+    if(c.clocks.length)body.append(download(c.profile+'/return-path.svg','地铜覆盖图'));
+  }
+  modal('document-dialog');
+}
+async function placeBoard(run,board,route,optimize){
   if(state.busy||state.run?.id!==run.id||state.project!==run.project||state.run.revision!==run.revision)return;
-  clearError();setBusy(true,route?'正在独立工程中初排、布线和复查，请勿关闭嘉立创…':'正在创建独立工程，重开 PCB 核对布局，请勿关闭嘉立创…');
+  clearError();setBusy(true,optimize?'正在逐组布线、重开并比较，请勿关闭嘉立创…':route?'正在独立工程中初排、布线和复查，请勿关闭嘉立创…':'正在创建独立工程，重开 PCB 核对布局，请勿关闭嘉立创…');
   try{
-    const r=await api('/api/runs/'+run.id+(route?'/route':'/pcb'),{project:run.project,revision:run.revision,board});
+    const r=await api('/api/runs/'+run.id+(optimize?'/optimize':route?'/route':'/pcb'),{project:run.project,revision:run.revision,board});
     if(state.project!==run.project||state.run?.id!==run.id)return;
+    if(optimize)return showComparison(r);
     const response=await fetch(projectURL('download')+'?path='+encodeURIComponent(r.directory+(route?'/routing.svg':'/board.svg')),{headers:{'X-Forge-Token':token}});
     if(!response.ok)throw new Error('请在项目中查看 '+r.directory);
     const image=node('img');image.alt=route?'回读走线示意 · 红色顶层，蓝色底层，铺铜隐藏':'按回读焊盘和封装包络绘制的布局示意';
