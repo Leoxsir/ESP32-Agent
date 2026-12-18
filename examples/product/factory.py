@@ -168,6 +168,16 @@ def sample(dev,cfg,mac,readings):
     raise TimeoutError("采集超时" if test else "身份复核超时")
 
 
+def progress(unit, stage, **fields):
+    # The desktop runs this copy in a private temporary directory.
+    if os.environ.get("FORGE_FACTORY_EVENTS")=="1":
+        name="event-"+label(unit["sn"]) if unit else "ready"
+        path=ROOT/(name+".json")
+        tmp=path.with_suffix(".tmp")
+        tmp.write_text(encode(dict(unit,stage=stage,**fields)),encoding="utf-8")
+        tmp.replace(path)
+
+
 def station(unit,cfg,limits,settings,parts):
     import esptool
     import serial
@@ -178,13 +188,16 @@ def station(unit,cfg,limits,settings,parts):
             if identify(esp)!={"chip":cfg["target"],"mac":unit["mac"]}:
                 raise ValueError("板卡已变化，未写入")
             result["stage"]="烧录"
+            progress(unit,"烧录")
             stub=esptool.run_stub(esp)
             esptool.attach_flash(stub)
             esptool.write_flash(stub,parts,**settings)
             result["stage"]="校验"
+            progress(unit,"校验")
             esptool.verify_flash(stub,parts,**settings)
             esptool.reset_chip(stub)
         result["stage"]="串口测试"
+        progress(unit,"串口测试")
         time.sleep(2)
         with serial.Serial(unit["port"],115200,timeout=.25,write_timeout=2) as dev:
             sample(dev,cfg,unit["mac"],readings)
@@ -274,7 +287,9 @@ def execute(plan,cfg,parts,jobs,db,folder,pool):
         if prior and prior!=[(chip["mac"],unit["sn"])]:
             raise ValueError("MAC 与已有序列号绑定冲突，整批未写入")
         units.append(dict(unit,**chip))
+        progress(units[-1],"待确认")
         print(units[-1],flush=True)
+    progress({},"待确认",units=units)
     if input("确认备份、板卡、夹具和镜像。将写入引导、分区表和应用，输入 FLASH "+batch+" > ")!="FLASH "+batch:
         raise ValueError("已取消，未烧录")
     register(db,plan,units)
@@ -291,6 +306,7 @@ def execute(plan,cfg,parts,jobs,db,folder,pool):
             with db:
                 db.execute("UPDATE results SET body=? WHERE batch=? AND mac=?",
                            (encode(dict(unit,**result,finished=stamp())),batch,unit["mac"]))
+            progress(unit,**result)
             print(unit["sn"],result["status"],result["detail"],flush=True)
             report(db,batch,folder)
         if stop:

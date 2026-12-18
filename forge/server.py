@@ -6,7 +6,7 @@ import secrets
 import threading
 import tempfile
 from pathlib import Path
-from . import peripherals, product, wireless, repair
+from . import peripherals, product, wireless, repair, production
 from .drawing import approved_results
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
@@ -26,6 +26,7 @@ def create_server(root, port=8765):
     engine=Engine(root);projects=Projects(engine.root);editor=Editor(engine.root)
     terminals=Terminals(engine.root);serials=SerialConsoles(engine.root)
     native=NativeIDF(engine.root,terminals,serials)
+    factory=production.Production(native)
     # Migrate pre-0.4 sessions into individual folders; preserve the original index first.
     for file in (engine.root/'.forge/chats').glob('*.json'):
         try:
@@ -112,6 +113,11 @@ def create_server(root, port=8765):
                 return config
             if config["id"]!=data.get("product_id"):
                 raise ValueError("采集配置已变化，请重新确认")
+            if action=="production-start":
+                return factory.start(project,session,config,data)
+            if action=="production-confirm":
+                factory.decide(project,session,data,config)
+                return factory.snapshot(project,session)
             if action=="dashboard":
                 path=projects.archive(project,session,"outputs","dashboard.html",product.dashboard(config))
                 return dict(file=path.name,path=path.relative_to(projects.path(project)).as_posix())
@@ -200,6 +206,8 @@ def create_server(root, port=8765):
                     self.send_data(projects.list())
                 elif url.path=='/api/idf':
                     self.send_data(native.paths())
+                elif url.path=='/api/production':
+                    self.send_data(production.history(factory.home,query.get('batch',[None])[0]))
                 elif url.path=='/api/serial/ports':
                     self.send_data(list_ports())
                 elif len(parts)>=4 and parts[:2]==['api','projects']:
@@ -238,9 +246,9 @@ def create_server(root, port=8765):
                     self.send_data(public_run(engine.store.get(parts[2])))
                 elif len(parts)==4 and parts[:2]==['api','runs'] and parts[3]=='events':
                     self.send_data(engine.store.events(parts[2],int(query.get('after',[0])[0])))
-                elif url.path in ('/','/app.js','/style.css','/simulation.js'):
+                elif url.path in ('/','/app.js','/style.css','/simulation.js','/production.js'):
                     name='index.html' if url.path=='/' else parts[0]
-                    mime={'index.html':'text/html','app.js':'application/javascript','style.css':'text/css','simulation.js':'application/javascript'}[name]
+                    mime={'index.html':'text/html','app.js':'application/javascript','style.css':'text/css','simulation.js':'application/javascript','production.js':'application/javascript'}[name]
                     self.send_data((engine.root/'web'/name).read_text(encoding='utf-8').replace('{{FORGE_TOKEN}}',token),content_type=mime+'; charset=utf-8')
                 else:
                     self.send_data({'error':'不存在'},404)
@@ -287,6 +295,18 @@ def create_server(root, port=8765):
                         finally:
                             with guard:
                                 jobs.discard('code')
+                    elif action=='production':
+                        projects.conversation(project,session_id)
+                        operation=data.get("action")
+                        if operation=="cancel":
+                            factory.decide(project,session_id,data)
+                        elif operation in ("labels","xlsx"):
+                            record=production.history(factory.home,data["batch"])
+                            self.send_data(production.export(factory.home,record,operation))
+                            return
+                        elif operation!="status":
+                            raise ValueError("生产操作无效")
+                        self.send_data(factory.snapshot(project,session_id))
                     elif action=='peripherals':
                         self.send_data(peripheral_action(project,session_id,data))
                     elif action=='idf':

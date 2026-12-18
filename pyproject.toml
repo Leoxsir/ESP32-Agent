@@ -12,7 +12,8 @@ dependencies = []
 [project.optional-dependencies]
 serial = ["pyserial>=3.5,<4"]
 
-desktop = ["pywebview>=5,<7", "keyring>=24,<26", "pyserial>=3.5,<4", "certifi>=2024.2.2", "pypdf>=5,<7", "cryptography>=42", "fonttools>=4.55"]
+production = ["segno>=1.6,<2", "XlsxWriter>=3.2,<4"]
+desktop = ["segno>=1.6,<2", "XlsxWriter>=3.2,<4", "pywebview>=5,<7", "keyring>=24,<26", "pyserial>=3.5,<4", "certifi>=2024.2.2", "pypdf>=5,<7", "cryptography>=42", "fonttools>=4.55"]
 build = ["pyinstaller>=6.10,<7"]
 
 [project.scripts]

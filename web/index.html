@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="forge-token" content="{{FORGE_TOKEN}}"><title>Forge · 研发工作台</title>
-<link rel="stylesheet" href="/style.css"><script src="/simulation.js" defer></script><script src="/app.js" defer></script>
+<link rel="stylesheet" href="/style.css"><script src="/simulation.js" defer></script><script src="/app.js" defer></script><script src="/production.js" defer></script>
 </head>
 <body>
 <div class="workspace">
@@ -13,7 +13,7 @@
   <button id="new-chat" class="nav-action"><span>▧</span>新建对话 <kbd>⌘ N</kbd></button>
   <div class="sidebar-caption">项目 <button id="refresh-projects" title="刷新项目" class="icon-button">↻</button></div>
   <nav id="project-list" aria-label="项目列表"></nav>
-  <div class="sidebar-bottom"><button id="eda-open" class="nav-action">◇ 嘉立创 EDA</button><button id="files-open" class="nav-action"><span>▤</span>项目资料与输出</button><button id="settings-open" class="nav-action"><span>⚙</span>模型与 API 设置</button><div class="local-state"><i></i>本地工作区 <span>v0.4</span></div></div>
+  <div class="sidebar-bottom"><button id="production-open" class="nav-action"><span>▦</span>生产管理</button><button id="eda-open" class="nav-action">◇ 嘉立创 EDA</button><button id="files-open" class="nav-action"><span>▤</span>项目资料与输出</button><button id="settings-open" class="nav-action"><span>⚙</span>模型与 API 设置</button><div class="local-state"><i></i>本地工作区 <span>v0.4</span></div></div>
 </aside>
 <main class="center">
   <header class="conversation-header"><div class="breadcrumb"><span id="project-title">工作区</span><span class="separator">/</span><strong id="conversation-title">新对话</strong></div><button id="open-folder" class="icon-button" title="打开当前对话文件夹">▱</button></header>
@@ -65,7 +65,7 @@
   </div>
   <div id="product-channels"></div>
   <label>默认轮间等待（毫秒）<input type="number" min="1000" max="60000" id="product-period" value="2000"></label>
-  <footer><button id="product-dashboard" class="small-button">下载图形上位机</button><button id="product-source" class="small-button">归档源码与上位机</button><button id="product-build" class="small-button primary">ESP-IDF 编译与下载</button></footer>
+  <footer><button id="product-dashboard" class="small-button">下载图形上位机</button><button id="product-source" class="small-button">归档源码与上位机</button><button id="product-production" class="small-button">生产管理</button><button id="product-build" class="small-button primary">ESP-IDF 编译与下载</button></footer>
   <p>解压归档的 product.zip，按 FACTORY.md 进行多串口烧录、通道测试和批次追溯。多设备监控与分批升级见 FLEET.md。</p>
   <section id="product-control">
     <strong>已烧录板卡 · 115200</strong>
@@ -183,4 +183,31 @@
   <button id="draft-accept" class="small-button primary">采纳到编辑器，暂不保存</button></footer>
 </dialog>
 <dialog id="code-ai-dialog"><header><h2>AI 修改固件</h2><button data-close="code-ai-dialog" class="icon-button">×</button></header><p>结合当前代码与已确认引脚生成可编辑草稿，点击“保存”后写入文件。</p><label>修改需求<textarea id="code-instruction" rows="5" placeholder="例如：增加串口命令处理，保留现有日志协议…"></textarea></label><footer><button id="code-ai-submit" class="small-button primary">生成代码草稿</button></footer></dialog>
+<dialog id="production-dialog">
+  <header><h2>生产管理</h2><button class="icon-button" data-close="production-dialog">×</button></header>
+  <div class="prod-nav"><button id="prod-live">工位监控</button><button id="prod-past">批次与良率</button></div>
+  <section id="prod-panel">
+    <div id="prod-context"></div>
+    <fieldset id="prod-form">
+      <div class="prod-row"><label>批次号<input id="prod-batch" placeholder="LOT-001" maxlength="48"></label>
+      <label>并发工位<input type="number" id="prod-jobs" min="1" max="8" value="2"></label>
+      <button class="small-button" id="prod-ports">刷新串口</button></div>
+      <div class="prod-cols"><div><strong>选择工位并填写序列号</strong><div id="prod-units"></div></div>
+      <div><strong>采集范围 · 含上下限</strong><div id="prod-limits"></div></div></div>
+    </fieldset>
+    <div id="prod-monitor"></div>
+    <div class="prod-row" id="prod-approval" hidden><input id="prod-code" autocomplete="off" aria-label="确认批次">
+      <button id="prod-confirm" class="small-button primary">确认写入并测试</button>
+      <button id="prod-cancel" class="small-button">取消烧录</button></div>
+    <footer><button id="prod-setup" class="small-button">选择业务固件</button><button id="prod-start" class="small-button primary">识别板卡并预检</button></footer>
+  </section>
+  <section id="prod-history" hidden>
+    <div class="prod-row"><input type="search" id="prod-query" placeholder="查找本机批次或芯片" aria-label="搜索批次或芯片"><button id="prod-refresh" class="small-button">刷新台账</button></div>
+    <div id="prod-summary"></div>
+    <div class="prod-cols"><div><strong>最近 12 批通过率</strong><div id="prod-chart"></div></div><div><strong>异常分类</strong><div id="prod-faults"></div></div></div>
+    <div class="prod-row"><select aria-label="历史批次" id="prod-picker"></select><button class="small-button" id="prod-excel">导出 Excel</button><button class="small-button" id="prod-labels">生成合格品二维码标签</button></div>
+    <div id="prod-results"></div>
+  </section>
+  <p id="prod-note" role="status"></p>
+</dialog>
 </body></html>

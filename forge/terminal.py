@@ -11,6 +11,7 @@ from .projects import Projects, now
 class Terminals:
     def __init__(self,root):
         self.projects=Projects(root)
+        self.production=False
         self.jobs={};self.guard=threading.RLock()
 
     def start(self,project,session_id,command,*,argv=None,cwd=None,environment=None,finish=None,timeout=300):
@@ -18,6 +19,8 @@ class Terminals:
             raise ValueError('终端命令长度须为 1–8000 字符')
         self.projects.conversation(project,session_id)
         with self.guard:
+            if self.production:
+                raise ValueError("生产任务正在运行，请等待完成")
             if any(j['status']=='running' and j['project']==project for j in self.jobs.values()):
                 raise ValueError('该项目终端正在执行命令，请先停止或等待完成')
             shell=['powershell.exe','-NoLogo','-NoProfile','-NonInteractive','-Command','[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new(); $OutputEncoding=[Console]::OutputEncoding; '+command] if os.name=='nt' else [os.environ.get('SHELL','/bin/sh'),'-c',command]
@@ -108,7 +111,7 @@ class Terminals:
                     pass
 
     def active(self):
-        return any(j['status']=='running' for j in self.jobs.values())
+        return self.production or any(j['status']=='running' for j in self.jobs.values())
 
     def close(self):
         for ident in list(self.jobs):

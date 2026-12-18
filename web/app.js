@@ -605,7 +605,9 @@ async function openProduct(){
       const request={...base,product_id:config.id};
       productSelection={...request,session};
       try{localStorage.setItem(key,JSON.stringify({...options,flash4:false}));}catch{}
-      if(action==='build'){
+      if(action==='production'){
+        $('#product-dialog').close();await openProduction(config);
+      }else if(action==='build'){
         $('#product-dialog').close();await idfOpen();
         $('#idf-kind').value='product';$('#idf-target').value=plan.target;idfState();
       }else if(action==='dashboard'){
@@ -626,7 +628,7 @@ async function openProduct(){
       }
     }catch(error){msg.textContent=error.message;}
   }
-  for(const [id,action] of [['dashboard','dashboard'],['source','generate'],['build','build'],['sample','sample'],['set','set_period']])
+  for(const [id,action] of [['dashboard','dashboard'],['source','generate'],['production','production'],['build','build'],['sample','sample'],['set','set_period']])
     $('#product-'+id).onclick=()=>run(action);
   modal('product-dialog');
 }
