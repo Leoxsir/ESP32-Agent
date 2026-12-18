@@ -372,3 +372,19 @@ python3 client.py --port PORT --period 3000
 - 工作流可给每一步配置 `needs` 数组，入口使用空数组。在同一批已就绪的步骤中按声明顺序串行执行。缺少依赖、重复引用和环都会阻止启动。未配置时保留原有顺序。三次审核顺序固定，失败或待审时不启动下游。此队列只调度一次工作流中的步骤，多个工作流并发提交仍会提示忙碌。
 - 面板列出最近十条失败事件及项目最近二十条串口记录。监视、下载共用进程内占用检查，记录中用摘要标识端口。其他进程、外部调试软件和设备拔插均可能改变实际状态。
 - 在源码根目录执行 `python3 -B -m unittest discover -s tests -p test_assurance.py` 可离线复现 9 项专项检查。测试使用合成方案、模拟设备和临时目录。
+
+<a id="idf-matrix"></a>
+## ESP-IDF 跨目标编译验收
+
+在源码根目录使用已安装的 ESP-IDF。下面两条命令分别运行单目标和全部本机目标检查。报告文件已存在时请另选名称。
+
+```bash
+python3 -B scripts/check_idf_targets.py --target esp32s3 --report release/s3.json
+python3 -B scripts/check_idf_targets.py --report release/idf-matrix.json
+```
+
+脚本使用工作台同一套 SDK 发现、环境激活和烧录清单校验逻辑。每个目标单独复制 [bringup 示例](../examples/bringup/main/main.c) 到临时目录，调用原生构建命令，记录源码摘要、镜像偏移、大小和 SHA-256。单目标失败时继续其他目标，最终返回非零退出码。构建缓存随临时目录清理。此检查不执行下载或监视操作。
+
+2026-12-17 在 macOS arm64 上用 ESP-IDF v6.1.1 实际编译通过的目标为 `esp32`、`esp32s2`、`esp32c3`、`esp32s3`、`esp32c2`、`esp32c6`、`esp32h2`、`esp32p4`、`esp32c5`、`esp32c61`、`esp32s31`。目标列表由所选 SDK 决定。这里验证的是基础串口联调示例的构建能力，业务固件、封装差异、实际管脚与外设行为仍需逐板确认。
+
+交付检查还包括 204 项自动化测试、合成项目的浏览器录入和 ZIP 下载、macOS 应用签名结构检查及封装自检。没有完成 Windows 打包、实板测试或仪器校准。

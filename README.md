@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | 第一次体验 | 选择 Mock 与 `full-stack`，在对话中输入 `/run 设计环境采集节点` | 两次人工确认后查看八个阶段和离线协议结果 |
 | 已有数据手册 | 配置模型，登记资料来源，输入 `/design 设计一个温湿度采集节点，使用 I²C 并预留调试接口` | 分三次确认外设、引脚和完整连接表。缺少证据时先补资料并修订 |
-| 对比固件节拍 | 打开 [默认工程](projects/demo/firmware/main/main.c) 和 [环境采集工程](projects/p_20261102_164521_328f11/firmware/main/main.c) | 示例循环延时分别为 1000 ms 和 500 ms，遥测内容为运行时间 |
+| 对比固件节拍 | 打开 [默认工程](projects/demo/firmware/main/main.c) 和 [环境采集工程](https://github.com/Leoxsir/ESP32-Agent/blob/main/projects/p_20261102_164521_328f11/firmware/main/main.c) | 示例循环延时分别为 1000 ms 和 500 ms，遥测内容为运行时间 |
 | 排查板卡异常 | 串口监视器 → 功能验证 → 诊断 → [查看修改与复测流程](docs/workbench.md#repair) | 对照已审核网络、预览差异、备份和保存，按实际下载记录核对回归条件 |
 | 审查设计与实验 | 运行卡 → [设计审查与实验记录](docs/workbench.md#assurance) | 核对百分制证据评分、整改清单、模型预算、实测超限点和固件摘要，导出带校验清单的审查包 |
 | 查找设计经验 | 左侧「设计知识库」或 `/knowledge ESP32-C3`，详见[检索与引用](docs/workbench.md#knowledge) | 查看审核方案、器件连接、串口故障、复测和生产异常，选择摘要加入新需求 |
@@ -223,9 +223,11 @@ python3 projects/demo/host/monitor.py
 
 本仓库从现有 0.4.0 工程首次纳入 Git 时开始记录，早期本地开发没有可追溯的 Git 历史。每项完成的变更按实际内容提交，首页记录用户可观察的变化。完整差异见 [main 提交历史](https://github.com/Leoxsir/ESP32-Agent/commits/main/)。
 
-同步约定见 [AGENTS.md](AGENTS.md)。本机 Codex 通过 GitHub 连接器同步，提交说明中的 `Local-Commit` 对应原始本地提交，发布前逐一比对文件树摘要，克隆仓库不会自动启用后台同步。运行数据、导入资料与打包结果留在本机。遇到远端分叉、验证失败或凭据不可用时暂停推送，保留本地改动。
+同步约定见 [AGENTS.md](https://github.com/Leoxsir/ESP32-Agent/blob/main/AGENTS.md)。本机 Codex 通过 GitHub 连接器同步，提交说明中的 `Local-Commit` 对应原始本地提交，发布前逐一比对文件树摘要，克隆仓库不会自动启用后台同步。运行数据、导入资料与打包结果留在本机。遇到远端分叉、验证失败或凭据不可用时暂停推送，保留本地改动。
 
 ### 近期更新
+
+- **2026-12-17**　[跨目标编译检查](docs/workbench.md#idf-matrix)使用本机 ESP-IDF v6.1.1，联调示例在 SDK 枚举的 11 个 ESP32 目标上均编译成功并核对了镜像清单。未连接或烧录实板。
 
 - **2026-12-17**　[第 24 至 27 阶段](docs/roadmap.md)加入[设计审查、实验记录和交付检查](docs/workbench.md#assurance)。支持当前修订版的证据复算、同系列故障提示、人工测量与构建镜像匹配。工作流新增依赖排序、工具禁用、模型调用上限及串口占用记录。离线检查不能替代实板验证。
 
