@@ -1,29 +1,99 @@
 {
-  "status": "awaiting_pin_review",
-  "revision": "B1",
+  "status": "circuit_draft",
+  "revision": "C1",
   "soc_candidate": "ESP32-C3FH4X",
   "alternate": "ESP32-S3FN8",
   "module_mpn": null,
   "package": "QFN32 5x5 mm + EP",
   "flash_mb": 4,
   "psram_mb": 0,
-  "sensor": {"mpn":"BME280", "interface":"I2C", "address":"0x76", "period_ms":500},
+  "sensor": {
+    "mpn": "BME280",
+    "interface": "I2C",
+    "address": "0x76",
+    "period_ms": 500
+  },
   "power_input": "USB-C VBUS through protection and 3.3 V regulation",
-  "peak_current_budget": "TBD after regulator selection and transient analysis",
+  "peak_current_budget": "500 mA provisional total at 3.3 V, including 300 mA analog allowance",
   "debug_transport": "Native USB Serial/JTAG with UART0 recovery pads",
   "pin_matrix_file": "../../../docs/environment-pins.csv",
   "pin_matrix": [
-    {"signal":"I2C_SDA","gpio":0,"package_pin":4},
-    {"signal":"I2C_SCL","gpio":1,"package_pin":5},
-    {"signal":"USB_DM","gpio":18,"package_pin":25},
-    {"signal":"USB_DP","gpio":19,"package_pin":26},
-    {"signal":"U0RXD","gpio":20,"package_pin":27},
-    {"signal":"U0TXD","gpio":21,"package_pin":28}
+    {
+      "signal": "I2C_SDA",
+      "gpio": 0,
+      "package_pin": 4
+    },
+    {
+      "signal": "I2C_SCL",
+      "gpio": 1,
+      "package_pin": 5
+    },
+    {
+      "signal": "USB_DM",
+      "gpio": 18,
+      "package_pin": 25
+    },
+    {
+      "signal": "USB_DP",
+      "gpio": 19,
+      "package_pin": 26
+    },
+    {
+      "signal": "U0RXD",
+      "gpio": 20,
+      "package_pin": 27
+    },
+    {
+      "signal": "U0TXD",
+      "gpio": 21,
+      "package_pin": 28
+    }
   ],
   "datasheet_sources": [
     "https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
     "https://documentation.espressif.com/esp32-s3_datasheet_en.pdf",
-    "https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf"
+    "https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf",
+    "https://www.ti.com/lit/ds/symlink/tps62162.pdf",
+    "https://www.st.com/resource/en/datasheet/usblc6-2.pdf"
   ],
-  "gates": {"datasheet_review":"pending", "pin_review":"pending", "erc":"not_run", "drc":"not_run", "hardware_test":"not_run"}
+  "gates": {
+    "datasheet_review": "pending",
+    "pin_review": "accepted_for_C1",
+    "erc": "not_run",
+    "drc": "not_run",
+    "hardware_test": "not_run",
+    "circuit_review": "pending"
+  },
+  "pin_baseline": "B1",
+  "project_slug": "environment-usb",
+  "project_name": "USB-C 温湿度采集器",
+  "mcu": {
+    "family": "ESP32-C3",
+    "part_number": "ESP32-C3FH4X",
+    "exact_sku": "ESP32-C3FH4X",
+    "pinout_verified": false,
+    "symbol_pad_numbers_matched": true
+  },
+  "pcb": {
+    "layers": 2,
+    "width_mm": 40,
+    "height_mm": 25,
+    "dimensions_provisional": true,
+    "stackup_verified": false
+  },
+  "power": {
+    "input": "USB-C 5V",
+    "system": "3.3 V",
+    "regulator": "TPS62162DSGR",
+    "peak_current_verified": false
+  },
+  "interfaces": [
+    "USB Serial/JTAG",
+    "I2C",
+    "UART0 recovery"
+  ],
+  "bom_policy": {
+    "status": "LIBRARY_MATCH",
+    "procurement_approved": false
+  }
 }
