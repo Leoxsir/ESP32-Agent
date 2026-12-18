@@ -15,6 +15,7 @@ from forge.editor import Editor
 from forge.terminal import Terminals
 from forge.server import create_server
 from forge.engine import Engine
+from forge.tools import Tools
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -98,6 +99,45 @@ class WorkspaceTests(unittest.TestCase):
             self.assertTrue(any('esp32-pin-functions.md' in f['path'] for f in self.projects.files(self.project,self.session.id)))
             engine.revise(run['id'],'change pins','mcu_pins')
             self.assertTrue(doc.read_text().startswith('> 本引脚说明已失效'))
+
+    def test_large_source_index_search_and_unicode_pages(self):
+        root = self.projects.path(self.project)
+        tools = Tools(root, {})
+        text = '测' * 14990 + 'ESP32-S3测试'
+        self.projects.import_source(self.project, root/'manual.txt', text * 170,
+                                    {'url': 'https://example.org/manual'})
+        index = root/'sources/index.json'
+        self.assertGreater(index.stat().st_size, 64000)
+        first = tools.search_sources('esp32-s3', kind='manufacturer', limit=2)
+        second = tools.search_sources('esp32-s3', offset=first['next_offset'], limit=2)
+        self.assertEqual(len(first['hits']), 2)
+        self.assertNotEqual(first['hits'][0]['id'], second['hits'][0]['id'])
+        self.assertFalse(tools.search_sources('esp32-s3', kind='lcsc')['hits'])
+        hit = first['hits'][0]
+        self.assertIn('ESP32-S3', hit['snippet'])
+        self.assertIn('ESP32-S3', tools.read(hit['path'], offset=hit['offset'], limit=400)['content'])
+        self.assertIn('ESP32-S3', self.session.send('/search esp32-s3')['text'])
+        offset, pages = 0, []
+        while offset is not None:
+            page = tools.read('sources/index.json', offset=offset, limit=12000)
+            pages.append(page['content'])
+            offset = page['next_offset']
+        self.assertEqual(''.join(pages), index.read_text())
+        for bad in (-1, True, 1.2):
+            with self.assertRaises(ValueError):
+                tools.read('sources/index.json', offset=bad)
+
+    def test_source_search_skips_changed_and_outside_files(self):
+        root = self.projects.path(self.project)
+        self.projects.import_source(self.project, root/'note', 'test', {'url':'https://example.org'})
+        index = root/'sources/index.json'
+        records = json.loads(index.read_text())
+        (root/records[0]['path']).write_text('changed')
+        records.append(dict(records[0], path='firmware/main/main.c'))
+        index.write_text(json.dumps(records))
+        result = Tools(root, {}).search_sources()
+        self.assertFalse(result['hits'])
+        self.assertEqual(result['skipped'], 2)
 
     def test_unicode_upload_excerpts_fit_agent_read_limit(self):
         from forge.tools import Tools

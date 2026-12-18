@@ -1,4 +1,6 @@
 """Tool registration boundary. Only trusted local config can define executable tasks."""
+import hashlib
+import re
 import json
 import os
 import subprocess
@@ -14,7 +16,8 @@ class Tools:
         self.root = Path(root).resolve()
         self.config = config
         self.registry = {}
-        self.register("files.read", "读取项目内 UTF-8 文本，args: {path}", self.read)
+        self.register("files.read", "读取 UTF-8 文本，args: {path, offset?, limit?}，字符偏移从 0 开始，显式分页每页最多 15000 字符，按 next_offset 翻页", self.read)
+        self.register("sources.search", "检索项目已登记资料，args: {query?, kind?, offset?, limit?}。query 为型号或正文关键词，留空列目录；kind 为 manufacturer/lcsc/library。按 next_offset 翻页，命中后用 files.read 读原文", self.search_sources)
         self.register("files.write", "写入项目内文本，args: {path, content}，不能覆盖已有文件", self.write)
         self.register("tasks.run", "运行已配置任务，args: {task}；不接受任意命令", self.task, gated=True)
         self.register("serial.capture", "只读采集允许的串口，args: {port, baud, seconds}", self.capture, gated=True)
@@ -44,11 +47,72 @@ class Tools:
             raise ValueError("工具参数必须为对象")
         return self.registry[name]["handler"](**args)
 
-    def read(self, path):
+    @staticmethod
+    def check_page(offset, limit, maximum):
+        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= maximum:
+            raise ValueError(f"offset 须为非负整数，limit 须为 1–{maximum} 的整数")
+
+    def read(self, path, offset=0, limit=None):
         p = self.path(path)
-        if p.stat().st_size > 64000:
-            raise ValueError("文本文件超过 64KB，请先拆分")
-        return {"path": path, "content": p.read_text(encoding="utf-8")}
+        self.check_page(offset, 15000 if limit is None else limit, 15000)
+        if offset == 0 and limit is None and p.stat().st_size <= 64000:
+            return {"path": path, "content": p.read_text(encoding="utf-8"), "next_offset": None}
+        limit = limit or 15000
+        with p.open(encoding="utf-8") as stream:
+            remaining = offset
+            while remaining:
+                chunk = stream.read(min(remaining, 16384))
+                if not chunk:
+                    raise ValueError("offset 超出文本长度")
+                remaining -= len(chunk)
+            text = stream.read(limit + 1)
+        return {"path": path, "content": text[:limit],
+                "next_offset": offset + limit if len(text) > limit else None}
+
+    def search_sources(self, query="", kind=None, offset=0, limit=5):
+        self.check_page(offset, limit, 10)
+        if not isinstance(query, str) or len(query) > 200 or kind not in (None, "manufacturer", "library", "lcsc"):
+            raise ValueError("关键词最多 200 字符，请检查来源类型")
+        index = self.path("sources/index.json")
+        if index.parent != self.root / "sources":
+            raise ValueError("资料索引路径异常")
+        records = json.loads(index.read_text(encoding="utf-8")) if index.exists() else []
+        if not isinstance(records, list):
+            raise ValueError("资料索引应为数组")
+        pattern = re.compile(re.escape(query.strip()), re.IGNORECASE)
+        result = {"hits": [], "next_offset": None, "skipped": 0}
+        for i in range(offset, len(records)):
+            record = records[i]
+            if not isinstance(record, dict):
+                result["skipped"] += 1
+                continue
+            if kind and record.get("kind") != kind:
+                continue
+            try:
+                path = self.path(record["path"])
+                if index.parent not in path.parents or not path.is_file() or path.stat().st_size > 16 * 1024 * 1024:
+                    raise ValueError()
+                raw = path.read_bytes()
+                if hashlib.sha256(raw).hexdigest() != record["sha256"]:
+                    raise ValueError()
+                text = raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+                hit = {k: record[k] for k in ("id", "title", "kind", "locator", "url", "path", "sha256", "retrieved_at")}
+            except (OSError, ValueError, KeyError, TypeError):
+                result["skipped"] += 1
+                continue
+            match = pattern.search(text)
+            if not match and not any(pattern.search(str(hit[k])) for k in ("id", "title", "locator")):
+                continue
+            start = max(0, match.start() - 120) if match else 0
+            hit.update(offset=start, snippet=text[start:start + 480])
+            if len(json.dumps(hit, ensure_ascii=False).encode()) > 6000:
+                result["skipped"] += 1
+                continue
+            result["hits"].append(hit)
+            if len(result["hits"]) == limit:
+                result["next_offset"] = i + 1 if i + 1 < len(records) else None
+                break
+        return result
 
     def write(self, path, content):
         if not isinstance(content, str) or len(content.encode()) > 64000:

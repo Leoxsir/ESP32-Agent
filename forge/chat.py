@@ -3,12 +3,14 @@ import json
 import re
 import uuid
 from pathlib import Path
+from .tools import Tools
 from .engine import Engine, load_json
 from .providers import make_provider
 from .projects import Projects, now, write_json
 
 HELP = '''直接输入内容：与所选模型讨论需求、方案和调试问题。
 /run [需求]       按当前流程执行；省略需求时使用最近需求并带入对话
+/search [关键词]   检索当前项目登记资料，翻页用 /search --offset 数字 关键词
 /design [需求]    直接使用 ESP32 三次审核设计 Skill
 /workflow NAME    选择流程：esp32-sensor-design / full-stack
 /revise 修改意见  重新生成当前待审方案；/revise sensors:意见 可回退前阶段
@@ -181,6 +183,16 @@ class ChatSession:
     def command(self, text):
         command, _, argument = text.partition(" ")
         argument = argument.strip()
+        if command == "/search":
+            page = re.fullmatch(r"--offset (\d+)(?: (.*))?", argument)
+            offset, query = (int(page[1]), page[2] or "") if page else (0, argument)
+            result = Tools(Projects(self.root).path(self.project), {}).search_sources(query, offset=offset)
+            lines = [f"本页命中 {len(result['hits'])} 条，跳过 {result['skipped']} 条不可用资料。"]
+            for hit in result["hits"]:
+                lines.append(f"{hit['title']} · {hit['locator']} · {hit['id']}\n{hit['path']}\n{hit['snippet']}")
+            if result["next_offset"] is not None:
+                lines.append(f"下一页输入 /search --offset {result['next_offset']} {query}")
+            return "\n\n".join(lines)
         if command == "/help":
             return HELP
         if command == "/exit":
