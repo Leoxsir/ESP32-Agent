@@ -22,7 +22,7 @@ def integrate(folder, config):
     changes=[
         ('#include "board.h"', '#include "board.h"\n#include "radio.h"'),
         ('    printf("{', '    char json[WIDTH];\n    int written=snprintf(json,sizeof(json),"{'),
-        ('    fflush(stdout);','    if (written>0 && written<sizeof(json)) { fputs(json,stdout); transmit(json); }\n    fflush(stdout);'),
+        ('\n    fflush(stdout);','\n    if (written>0 && written<sizeof(json)) { fputs(json,stdout); transmit(json); }\n    fflush(stdout);'),
         ('    emit("hello"', '    radio_start();\n    emit("hello"'),
         ('        ssize_t n=read', '        radio_poll();\n        ssize_t n=read'),
         ('                    command(line);','                    if (line[0]==\'!\') provision(line); else command(line);')]

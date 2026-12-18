@@ -49,6 +49,8 @@ projects/demo/hardware/eda/
 !examples/product/fleet.py
 !examples/product/fleet.html
 !examples/product/FLEET.md
+!examples/product/factory.py
+!examples/product/FACTORY.md
 !examples/product/main.c
 !examples/product/inputs.h
 !examples/wireless/

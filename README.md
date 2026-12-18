@@ -2,7 +2,7 @@
 
 **面向个人硬件开发者的本地研发工作台。** 从一段需求开始，逐步确认传感器、ESP32 裸芯片和引脚，再整理外围电路、BOM、固件草稿与上位机协议。每一步保留可回看的输入、输出和人工审核记录。
 
-[快速开始](#立即运行) · [可复现案例](#可复现案例) · [工作台指南](docs/workbench.md) · [图形化上位机](docs/workbench.md#graphical-host) · [无线采集](docs/workbench.md#wireless) · [多设备运维](docs/workbench.md#fleet) · [故障修正与回归](docs/workbench.md#repair) · [传感器设计](docs/esp32-sensor-workflow.md) · [架构说明](docs/architecture.md) · [集成计划](docs/integrations.md) · [提交历史](https://github.com/Leoxsir/ESP32-Agent/commits/main/)
+[快速开始](#立即运行) · [可复现案例](#可复现案例) · [工作台指南](docs/workbench.md) · [图形化上位机](docs/workbench.md#graphical-host) · [无线采集](docs/workbench.md#wireless) · [多设备运维](docs/workbench.md#fleet) · [故障修正与回归](docs/workbench.md#repair) · [批量生产测试](docs/workbench.md#factory) · [传感器设计](docs/esp32-sensor-workflow.md) · [架构说明](docs/architecture.md) · [集成计划](docs/integrations.md) · [提交历史](https://github.com/Leoxsir/ESP32-Agent/commits/main/)
 
 ![白色三栏工作台，左侧为项目，中间为对话和终端，右侧为功能仿真和固件编辑器](docs/workbench-white-preview.jpg)
 
@@ -14,6 +14,7 @@
 | 已有数据手册 | 配置模型，登记资料来源，输入 `/design 设计一个温湿度采集节点，使用 I²C 并预留调试接口` | 分三次确认外设、引脚和完整连接表。缺少证据时先补资料并修订 |
 | 对比固件节拍 | 打开 [默认工程](projects/demo/firmware/main/main.c) 和 [环境采集工程](projects/p_20261102_164521_328f11/firmware/main/main.c) | 示例循环延时分别为 1000 ms 和 500 ms，遥测内容为运行时间 |
 | 排查板卡异常 | 串口监视器 → 功能验证 → 诊断 → [查看修改与复测流程](docs/workbench.md#repair) | 对照已审核网络、预览差异、备份和保存，按实际下载记录核对回归条件 |
+| 小批量烧录与验收 | 解压业务固件 product.zip，按 [生产指南](examples/product/FACTORY.md) 编译、生成批次清单并离线预检 | 核对芯片和 MAC，确认后分组并行写入，导出 HTML 与 JSON 报告 |
 | 管理多块板卡 | 解压采集应用的 product.zip，按 [操作指南](examples/product/FLEET.md) 登记设备并运行 `python3 fleet.py monitor` | 查看状态、历史曲线及维护记录，另可在终端预检 Wi-Fi 分批升级 |
 | 验证上位机 | 运行 [协议检查](projects/demo/host/check_contract.py) 与 [离线回放](projects/demo/host/monitor.py) | 查看帧类型、序号、时间戳和异常输入处理 |
 
@@ -222,6 +223,8 @@ python3 projects/demo/host/monitor.py
 同步约定见 [AGENTS.md](AGENTS.md)。本机 Codex 通过 GitHub 连接器同步，提交说明中的 `Local-Commit` 对应原始本地提交，发布前逐一比对文件树摘要，克隆仓库不会自动启用后台同步。运行数据、导入资料与打包结果留在本机。遇到远端分叉、验证失败或凭据不可用时暂停推送，保留本地改动。
 
 ### 近期更新
+
+- **2026-12-17**　第二十一阶段加入[多串口生产测试](docs/workbench.md#factory)。按批次记录镜像摘要、序列号和出厂 MAC，写入后核对设备身份并验证所选输入。181 项测试通过，S3、C3、H2 三套固件完成 ESP-IDF 编译和离线预检。并行流程使用虚拟串口和模拟烧录，尚未实板验证。
 
 - **2026-12-17**　第二十阶段加入[GPIO 修正与固件回归](docs/workbench.md#repair)。串口错误可关联采集配置与器件，AI 草稿先展示差异。针对已审核网络的明确 GPIO 宏冲突，可确认保存并在下载后生成命令复测报告。174 项测试通过，使用虚拟串口和模拟下载记录，尚未实板验证。
 

@@ -7,6 +7,7 @@
 #include "freertos/task.h"
 #include "freertos/semphr.h"
 #include "esp_timer.h"
+#include "esp_mac.h"
 #include "sdkconfig.h"
 #include "inputs.h"
 #include "board.h"
@@ -113,6 +114,18 @@ void app_main(void)
             if (ch=='\n' || ch=='\r') {
                 if (used && used<sizeof(line) && !memchr(line,0,used)) {
                     line[used]=0;
+                    // Production identity is available on the wired console only.
+                    if (used==25 && !memcmp(line,"!factory ",9) &&
+                        strspn(line+9,"0123456789abcdef")==16) {
+                        uint8_t mac[6];
+                        if (esp_efuse_mac_get_default(mac)==ESP_OK) {
+                            xSemaphoreTake(guard,portMAX_DELAY);
+                            printf("FACTORY %s %s %s " MACSTR "\n",line+9,CONFIG_IDF_TARGET,PRODUCT_ID,MAC2STR(mac));
+                            fflush(stdout);
+                            xSemaphoreGive(guard);
+                        }
+                        continue;
+                    }
                     command(line);
                 }
                 used=0;

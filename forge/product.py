@@ -82,7 +82,7 @@ def generate(folder,config):
            'static const probe_t inputs[] = {\n'+'\n'.join(rows)+'\n};\n')
     (main/"board.h").write_text(board,encoding="utf-8")
     (main/"CMakeLists.txt").write_text('idf_component_register(SRCS "main.c" INCLUDE_DIRS "." '
-        'PRIV_REQUIRES esp_timer esp_driver_gpio esp_driver_i2c esp_adc)\n')
+        'PRIV_REQUIRES esp_hw_support esp_timer esp_driver_gpio esp_driver_i2c esp_adc)\n')
     (folder/"CMakeLists.txt").write_text('cmake_minimum_required(VERSION 3.22)\n'
         'include($ENV{IDF_PATH}/tools/cmake/project.cmake)\nidf_build_set_property(MINIMAL_BUILD ON)\n'
         'project(forge_product)\n')
@@ -90,7 +90,7 @@ def generate(folder,config):
         wireless.integrate(folder,config)
         (folder/"WIRELESS.md").write_bytes(wireless.source("WIRELESS.md"))
     (folder/"gateway.py").write_bytes(wireless.source("gateway.py"))
-    for name in ("fleet.py","fleet.html","FLEET.md"):
+    for name in ("fleet.py","fleet.html","FLEET.md","factory.py","FACTORY.md"):
         (folder/name).write_bytes((base/"examples/product"/name).read_bytes())
     (folder/"product.json").write_text(json.dumps(config,ensure_ascii=False,indent=2),encoding="utf-8")
     client=base/"examples/product/client.py"
@@ -100,7 +100,7 @@ def generate(folder,config):
     (folder/"dashboard.html").write_text(dashboard(config),encoding="utf-8")
     (folder/"README.md").write_text(
         "# 采集固件\n\n目标芯片 "+config["target"]+"，配置 "+config["id"]+"。通道见 product.json。\n\n"
-        "多设备管理请阅读 [FLEET.md](FLEET.md)。无线工程请先阅读 WIRELESS.md。\n\n"
+        "批量烧录与生产测试请阅读 [FACTORY.md](FACTORY.md)。多设备管理请阅读 [FLEET.md](FLEET.md)。无线工程请先阅读 WIRELESS.md。\n\n"
         "在已激活的 ESP-IDF 环境中运行 `idf.py -D IDF_TARGET="+config["target"]+" build`。"
         "核对引脚、电源和实际板卡，备份数据后再烧录。上电自动采集。\n\n"
         "图形上位机可用桌面 Chrome 或 Edge 打开 dashboard.html。请先关闭其他串口监视器。"
