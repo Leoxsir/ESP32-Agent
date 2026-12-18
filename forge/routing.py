@@ -63,15 +63,30 @@ def strategy(circuit, board):
             if members & refs[key]:
                 grouped[key].append(name)
                 break
+    clocks = set(board.get("memory_clock",[]))
+    top = set(board.get("top_signals",[]))
+    signals = {n["name"] for n in circuit["nets"]} - set(rails)
+    if not clocks <= set(grouped["memory"]):
+        raise ValueError("存储器时钟必须属于当前设计的存储器网络")
+    if not top <= signals - set(grouped["clock"]) - set(grouped["memory"]):
+        raise ValueError("额外顶层网络须为未分组信号，不能重复指定时钟、电源或存储器网络")
+    grouped["memory_clock"] = clocks
+    grouped["top_signals"] = top
+    grouped["memory"] = set(grouped["memory"]) - clocks
+    power_options = dict(priority=80,widths=[16,12,8],decouple=True,neck=8,neckCost=10)
+    if board.get("power_top"):
+        power_options["layers"] = [1]
     classes = []
     for key, options in [
         ("clock",dict(priority=120,width=6,layers=[1])),
+        ("memory_clock",dict(priority=115,width=6,layers=[1])),
+        ("top_signals",dict(priority=110,width=6,layers=[1])),
         ("memory",dict(priority=100,width=6)),
-        ("power",dict(priority=80,widths=[14,10,6],decouple=True))
+        ("power",power_options)
     ]:
         if grouped[key]:
             classes.append(dict(name=key,nets=sorted(grouped[key]),**options))
-    cfg = dict(layers=[dict(id=1,use="signal"),dict(id=2,use="signal",cost=1.3)],
+    cfg = dict(layers=[dict(id=1,use="signal"),dict(id=2,use="signal",cost=3 if top else 1.3)],
                rules=dict(clearance=6,padClearance=6,width=6,edge=16,via=dict(d=24,h=12)),
                classes=classes,pours=[dict(layer=i,net=ground) for i in (1,2)],rounds=5)
     if ground != "GND":
@@ -143,7 +158,8 @@ def verify(props, copper, drc, ratlines):
     planes = {(p["id"],p["layer"]) for p in copper["pours"] if p["net"] == ground}
     fills = {(p["id"],p["layer"]) for p in copper["fills"]}
     stats = lengths(copper)
-    clock = next((c["nets"] for c in cfg["classes"] if c["name"]=="clock"),[])
+    clock = [n for c in cfg["classes"] if c["name"] in ("clock","memory_clock","top_signals")
+             for n in c["nets"]]
     checks = dict(
         connected=ratlines == 0,
         drc=drc.get("state")=="passed" and drc.get("totalCount")==0
@@ -156,7 +172,7 @@ def verify(props, copper, drc, ratlines):
 
 
 def generate(circuit, out, board):
-    from . import pcb, board_preview
+    from . import pcb, board_preview, plane_review, preflight
     props = strategy(circuit,board)
     ground = props["engineConfig"]["pours"][0]["net"]
     before = pcb.generate(circuit,out,board)
@@ -194,6 +210,11 @@ def generate(circuit, out, board):
         write_json(out/"copper.json",copper)
         write_json(out/"route-drc.json",drc)
         write_json(out/"route-outline.json",info)
+        try:
+            regions = call(plane_review.REGIONS)
+        except (ValueError,RuntimeError) as exc:
+            regions = dict(error=str(exc))
+        write_json(out/"ground-regions.json",regions)
     check = eda.call(cli,"format","validate","--file",str(disk))
     write_json(out/"route-format.json",check)
     after = audit(check,copper,ground)
@@ -206,7 +227,9 @@ def generate(circuit, out, board):
     result["checks"]["original_vias"] = all(via_nets.get(v["id"])==v["net"] and bool(v["net"])
                                               for v in initial["vias"])
     result["routed"] = all(result["checks"].values())
-    return dict(result,manifest=before["manifest"],placement_verified=True,config=board,
+    write_json(out/"routing-checks.json",result["checks"])
+    review = preflight.archive(out,disk)
+    return dict(result,preflight=review,manifest=before["manifest"],placement_verified=True,config=board,
                 components=len(parts),pads=before["pads"],format_ok=check.get("ok") is True,
                 format_summary=check["summary"],diagnostics=dict(Counter(i["kind"] for i in after)),
                 ratlines=info.get("ratlines"),drc=drc["state"],violations=drc.get("totalCount"),

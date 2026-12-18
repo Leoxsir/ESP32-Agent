@@ -15,7 +15,7 @@
 | 对比固件节拍 | 打开 [默认工程](projects/demo/firmware/main/main.c) 和 [环境采集工程](projects/p_20261102_164521_328f11/firmware/main/main.c) | 示例循环延时分别为 1000 ms 和 500 ms，遥测内容为运行时间 |
 | 验证上位机 | 运行 [协议检查](projects/demo/host/check_contract.py) 与 [离线回放](projects/demo/host/monitor.py) | 查看帧类型、序号、时间戳和异常输入处理 |
 
-**当前设计边界**　三次审核后可手动触发嘉立创单页原理图生成、网表回读、有限网名纠错和原理图 DRC。另行授权后可生成[独立 PCB 顶层初排](docs/integrations.md#pcb-placement)，重开核对板框、器件和焊盘。可选[双层自动布线与铺地](docs/integrations.md#pcb-routing)。源文件格式仍有错误，未验证烧录和实物。示例工程中的 [硬件规格](projects/demo/hardware/design_spec.json) 保留待定字段，不能据此投板。
+**当前设计边界**　三次审核后可手动触发嘉立创单页原理图生成、网表回读、有限网名纠错和原理图 DRC。另行授权后可生成[独立 PCB 顶层初排](docs/integrations.md#pcb-placement)，重开核对板框、器件和焊盘。可选[双层自动布线与铺地](docs/integrations.md#pcb-routing)，生成[生产前预审报告](docs/integrations.md#pcb-preflight)。源文件格式与时钟回流检查仍有未通过项，未验证烧录和实物。示例工程中的 [硬件规格](projects/demo/hardware/design_spec.json) 保留待定字段，不能据此投板。
 
 ## 目标与验收
 
@@ -220,6 +220,8 @@ python3 projects/demo/host/monitor.py
 同步约定见 [AGENTS.md](AGENTS.md)。本机 Codex 通过 GitHub 连接器同步，提交说明中的 `Local-Commit` 对应原始本地提交，发布前逐一比对文件树摘要，克隆仓库不会自动启用后台同步。运行数据、导入资料与打包结果留在本机。遇到远端分叉、验证失败或凭据不可用时暂停推送，保留本地改动。
 
 ### 近期更新
+
+- **2026-12-17**　第十一阶段新增 PCB 几何初筛、时钟下方地铜覆盖示意和离线存档复核。S3 样板 Flash 时钟改为顶层零过孔，电源线最小宽度由 6 增至 8 mil。解压重开后 0 飞线、DRC 0 违规。CLK 下方有 26 / 368 个未覆盖采样点，源文件仍报 14 条错误，未放行。112 项离线测试通过。[复现步骤与限制](docs/integrations.md#pcb-preflight)。
 
 - **2026-12-17**　第十阶段在「PCB 初排 / 布线」新增独立授权的实验布线。ESP32-S3 样板调整晶振区后，三条时钟相关网络总线长由 35.309 mm 降至 17.124 mm。解压重开后双层铺地、0 飞线、PCB DRC 0 违规。格式检查仍有 14 条错误，不能投板。106 项离线测试通过。[操作、复现命令和待核查项](docs/integrations.md#pcb-routing)。
 

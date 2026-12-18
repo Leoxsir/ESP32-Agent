@@ -25,6 +25,9 @@ def main():
     eda.add_argument("--revision", type=int, help="draw / pcb / route 必填，指定已审核的版本号")
     eda.add_argument("--board", help="pcb / route 必填，板框与初排约束 JSON")
     eda.add_argument("--project", default="demo")
+    review = sub.add_parser("preflight", help="离线复核布线存档及 PCB 文件，不生成生产资料")
+    review.add_argument("evidence",type=Path)
+    review.add_argument("pcb",type=Path)
     sub.add_parser("desktop", help="启动独立桌面窗口")
     config = sub.add_parser("configure", help="交互配置模型与 API Key")
     config.add_argument("provider")
@@ -42,6 +45,16 @@ def main():
     revise.add_argument("--step")
     revise.add_argument("--provider")
     args = parser.parse_args()
+    if args.command=="preflight":
+        from .preflight import recheck
+        try:
+            result = recheck(args.evidence,args.pcb)
+        except (ValueError,TypeError,KeyError,OSError,IndexError) as exc:
+            parser.exit(1,str(exc)+"\n")
+        print(json.dumps(result,ensure_ascii=False,indent=2))
+        if result["blockers"]:
+            raise SystemExit(1)
+        return
     args.root = prepare_workspace(args.root or default_workspace())
     if args.command == "eda":
         from . import eda as client
@@ -68,7 +81,7 @@ def main():
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if args.action in ("pcb", "route") and (not result["format_ok"] or result["drc"] != "passed" or result["violations"] != 0):
             raise SystemExit(1)
-        if args.action == "route" and not result["routed"]:
+        if args.action == "route" and (not result["routed"] or not result.get("preflight") or result["preflight"]["blockers"]):
             raise SystemExit(1)
         if args.action == "draw":
             overlap = result.get("overlap", {})

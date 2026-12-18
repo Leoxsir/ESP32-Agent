@@ -7,8 +7,15 @@ MM = 1000/25.4
 
 
 def validate_config(config):
-    if not isinstance(config, dict) or set(config) - {"width_mm", "height_mm", "fixed", "keepouts", "near"}:
+    if not isinstance(config, dict) or set(config) - {"width_mm", "height_mm", "fixed", "keepouts", "near", "memory_clock", "top_signals", "power_top"}:
         raise ValueError("板框参数无效")
+    if type(config.get("power_top",False)) is not bool:
+        raise ValueError("power_top 必须为布尔值")
+    for key in ("memory_clock","top_signals"):
+        nets = config.get(key,[])
+        if (not isinstance(nets,list) or not all(isinstance(n,str) and n for n in nets)
+                or len(set(nets))!=len(nets)):
+            raise ValueError(key+" 必须是不重复的网络名数组")
     def number(n):
         return type(n) in (int, float) and math.isfinite(n) and 0 <= n <= 500
     w, h = config.get("width_mm"), config.get("height_mm")

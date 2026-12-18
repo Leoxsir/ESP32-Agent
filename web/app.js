@@ -170,9 +170,9 @@ function openPcb(run){
     let board;
     try{
       board=JSON.parse($('#pcb-options').value.trim()||'{}');
-      if(!board||Array.isArray(board)||typeof board!=='object'||Object.keys(board).some(k=>!['fixed','near','keepouts'].includes(k)))throw Error();
+      if(!board||Array.isArray(board)||typeof board!=='object'||Object.keys(board).some(k=>!['fixed','near','keepouts','memory_clock','top_signals','power_top'].includes(k)))throw Error();
     }catch{
-      $('#pcb-error').textContent='请填写有效的 JSON 对象，仅可包含 fixed、near 和 keepouts。';return;
+      $('#pcb-error').textContent='请填写有效的 JSON 对象，仅可包含 fixed、near、keepouts、memory_clock、top_signals 和 power_top。';return;
     }
     board.width_mm=$('#pcb-width').valueAsNumber;
     board.height_mm=$('#pcb-height').valueAsNumber;
@@ -206,6 +206,19 @@ async function placeBoard(run,board,route){
       body.prepend(node('p',r.segments+' 段走线 · '+r.vias+' 个过孔 · '+r.fills+' 个铺铜区域 · '+(r.routed?'布线检查通过':'布线检查未通过')));
       const labels={connected:'飞线',drc:'规则',ground_planes:'铺地',clock_top:'时钟层',traces:'走线',persisted:'落盘',original_vias:'原过孔网络'};
       body.append(node('p',Object.entries(r.checks).map(([k,v])=>(labels[k]||k)+(v?' ✓':' ×')).join(' · ')));
+      if(r.preflight){
+        const q=r.preflight;
+        body.append(node('h3','生产前预审 · 未放行'),
+          node('p','电源最窄 '+(q.metrics.power_mil.minimum??'未测')+' mil · 线与过孔距板边最小 '+q.metrics.edge_mil.minimum+' mil'));
+        for(const [name,row] of Object.entries(q.plane.nets)){
+          body.append(node('p',name+' · 底层地铜未覆盖 '+row.uncovered+' / '+row.samples+' 个采样点'));
+        }
+        if(q.plane.error)body.append(node('p','地铜检查未完成，'+q.plane.error));
+        const reviewNames={...labels,source_format:'源文件格式',dfm_screen:'几何初筛',power_evidence:'电源走线',power_top:'电源换层',memory_clock_declared:'存储器时钟声明',critical_top:'关键线换层',plane_samples:'时钟下方地铜'};
+        body.append(node('p','待复核 '+(q.blockers.map(k=>reviewNames[k]||k).join('、')||'人工签核')));
+        if(q.plane.scale)files.push('return-path.svg');
+        files.push('preflight.md','preflight.json','ground-regions.json');
+      }else body.append(node('p','旧存档缺少生产前预审数据，未放行。'));
       files.push('routing.svg','route-report.json','route-drc.json','route-format.json','format-audit.json','net-lengths.json','routing-settings.json','routed-pads.json','copper.json');
     }else files.push('pcb-report.json','pcb-pads.json','pcb-drc.json','pcb-format.json');
     for(const file of files){
