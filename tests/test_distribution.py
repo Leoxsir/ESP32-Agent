@@ -10,6 +10,7 @@ import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 from forge.runtime import prepare_workspace, run_task_script, user_workspace
+from forge.projects import Projects
 from forge.chat import ChatSession, terminal_chat
 from forge.server import create_server
 from forge.settings import update_provider, public_settings
@@ -59,6 +60,23 @@ class DistributionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ChatSession(self.root, session_id='../escape')
 
+    def test_chat_cannot_select_or_change_another_projects_run(self):
+        project = Projects(self.root).create('Second')['id']
+        chat = ChatSession(self.root, project=project)
+        foreign = ChatSession(self.root).send('/run first')['run_id']
+        own = chat.send('/run second')['run_id']
+        self.assertIn(own, chat.send('/runs')['text'])
+        self.assertNotIn(foreign, chat.send('/runs')['text'])
+        for cmd in ('/use', '/status', '/approve', '/reject', '/resume'):
+            with self.subTest(cmd=cmd), self.assertRaisesRegex(ValueError, '当前项目'):
+                chat.send(cmd + ' ' + foreign)
+            self.assertEqual(chat.run_id, own)
+        chat.run_id = foreign
+        chat.save()
+        resumed = ChatSession(self.root, project=project, session_id=chat.id)
+        self.assertIsNone(resumed.run_id)
+        self.assertEqual(chat.engine.store.get(foreign)['status'], 'waiting_approval')
+
     def test_packaged_task_dispatch_without_external_interpreter(self):
         output = self.root / 'task-output.txt'
         old_path = list(__import__('sys').path)
@@ -106,6 +124,14 @@ class DistributionTests(unittest.TestCase):
                 request('/api/chat', {'text':'test'}, origin='https://foreign.example')
             chat = json.loads(request('/api/chat', {'text':'offline requirement'}))
             self.assertIn('Mock', chat['text'])
+            foreign = ChatSession(self.root).send('/run first')['run_id']
+            project = Projects(self.root).create('Second')['id']
+            url = '/api/runs/' + foreign + '/reject'
+            with self.assertRaises(urllib.error.HTTPError):
+                request(url, {'project': project})
+            self.assertEqual(server.engine.store.get(foreign)['status'], 'waiting_approval')
+            request(url, {'project': 'demo'})
+            self.assertEqual(server.engine.store.get(foreign)['status'], 'rejected')
             config = json.loads(request('/api/config'))
             self.assertEqual(config['workspace'], str(self.root))
         finally:

@@ -129,20 +129,27 @@ function renderRun(run,feedback,revisionStage){
     if(p.validation?.errors?.length)box.append(node('div','待解决：'+p.validation.errors.join('；'),'review-errors'));
     if(p.call||p.task){const details=node('details');details.append(node('summary','核对具体执行内容'),node('pre',pretty(p.call||p.task)));box.append(details);}
     const controls=node('div',undefined,'review-controls');
-    const approve=node('button','确认并继续','small-button primary');approve.disabled=p.validation?.ready_for_review===false||state.busy;approve.onclick=()=>runAction('approve').catch(showError);
-    const reject=node('button','拒绝此运行','small-button');reject.onclick=()=>runAction('reject').catch(showError);controls.append(approve,reject);
+    const approve=node('button','确认并继续','small-button primary');approve.disabled=p.validation?.ready_for_review===false||state.busy;approve.onclick=()=>runAction(run,'approve').catch(showError);
+    const reject=node('button','拒绝此运行','small-button');reject.onclick=()=>runAction(run,'reject').catch(showError);controls.append(approve,reject);
     if(p.reviews){const select=node('select');select.id='revision-stage';for(const s of run.steps.slice(0,run.index+1).filter(s=>s.design_phase)){const option=node('option',s.title);option.value=s.id;select.append(option);}select.value=revisionStage||p.reviews;
       const input=node('textarea');input.id='review-feedback';input.placeholder='提出修改意见，或选择前序阶段重新设计…';input.value=feedback;
-      const revise=node('button','按意见修改','small-button');revise.onclick=()=>runAction('revise',{feedback:input.value,step:select.value,provider:$('#provider').value}).catch(showError);box.append(select,input);controls.append(revise);}
+      const revise=node('button','按意见修改','small-button');revise.onclick=()=>runAction(run,'revise',{feedback:input.value,step:select.value,provider:$('#provider').value}).catch(showError);box.append(select,input);controls.append(revise);}
     box.append(controls);card.append(box);
   }
-  if(run.status==='ready'){const b=node('button','继续执行','small-button');b.onclick=()=>runAction('advance').catch(showError);card.append(b);}
+  if(run.status==='ready'){const b=node('button','继续执行','small-button');b.onclick=()=>runAction(run,'advance').catch(showError);card.append(b);}
   if(run.error)card.append(node('p',run.error,'review-errors'));
   if(run.status==='completed'){card.append(node('p',run.completion_boundary==='approved_for_schematic_only'?'三次审核完成，可进入后续原理图设计。':'本次工作流已完成，产物已按时间归档。'));
     const b=node('button','查看输出资料','small-button');b.onclick=()=>openFiles().catch(showError);card.append(b);}
   return card;
 }
-async function runAction(action,body={}){clearError();await api('/api/runs/'+state.run.id+'/'+action,body);await refreshConversation(true);await Promise.all([refreshAttachments(),loadDesign()]);}
+async function runAction(run,action,body={}){
+  clearError();
+  if(run.id!==state.run?.id||run.project!==state.project||run.updated_at!==state.run.updated_at)
+    throw new Error('运行已变化，请重新核对当前方案');
+  await api('/api/runs/'+run.id+'/'+action,{...body,project:run.project});
+  await refreshConversation(true);
+  await Promise.all([refreshAttachments(),loadDesign()]);
+}
 async function send(){
   const text=$('#chat-input').value.trim();if(!text||state.busy)return;
   if(!state.conversation)await newConversation();

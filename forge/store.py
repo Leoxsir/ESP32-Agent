@@ -33,9 +33,20 @@ class Store:
             raise ValueError("运行不存在")
         return json.loads(row[0])
 
-    def list(self):
+    def project_run(self, run_id, project):
+        run = self.get(run_id)
+        if not project or run["project"] != project:
+            raise ValueError("运行不属于当前项目，请先切换项目")
+        return run
+
+    def list(self, project=None):
         with self.connect() as db:
-            return [json.loads(r[0]) for r in db.execute("SELECT body FROM runs ORDER BY rowid DESC LIMIT 100")]
+            if project is None:
+                rows = db.execute("SELECT body FROM runs ORDER BY rowid DESC LIMIT 100")
+            else:
+                rows = db.execute("SELECT body FROM runs WHERE json_extract(body, '$.project') = ? "
+                                  "ORDER BY rowid DESC LIMIT 100", (project,))
+            return [json.loads(r[0]) for r in rows]
 
     def event(self, run_id, kind, body):
         with self.connect() as db:

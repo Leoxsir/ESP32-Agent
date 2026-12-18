@@ -16,7 +16,7 @@ HELP = '''直接输入内容：与所选模型讨论需求、方案和调试问�
 /reject [ID]      拒绝该运行
 /resume [ID]      恢复运行（不会越过审核）
 /status [ID]      查看运行与待审动作
-/runs            最近运行
+/runs            当前项目最近运行
 /use ID          选择已有运行
 /provider NAME   切换供应商，如 deepseek / openai / mock
 /project NAME    切换项目
@@ -82,6 +82,12 @@ class ChatSession:
             self.created_at = data.get("created_at", self.created_at)
             self.title = data.get("title", self.title)
             self.run_id = data.get("run_id")
+            if self.run_id:
+                try:
+                    self.engine.store.project_run(self.run_id, project)
+                except ValueError:
+                    # Clear stale selections saved before project checks were introduced.
+                    self.run_id = None
             self.last_goal = data.get("last_goal", "")
             self.workflow = workflow or data.get("workflow", "full-stack")
         self.validate_selection()
@@ -225,10 +231,11 @@ class ChatSession:
             note = argument
             if ":" in argument and argument.split(":", 1)[0] in ("sensors", "mcu_pins", "circuit"):
                 target, note = argument.split(":", 1)
+            self.engine.store.project_run(self.run_id, self.project)
             self.engine.revise(self.run_id, note, target, self.provider)
             return describe_run(self.engine.advance(self.run_id), True)
         if command == "/runs":
-            return "\n".join("%s · %s · %s" % (r["id"], r["status"], r["goal"][:80]) for r in self.engine.store.list()) or "还没有运行。"
+            return "\n".join("%s · %s · %s" % (r["id"], r["status"], r["goal"][:80]) for r in self.engine.store.list(self.project)) or "还没有运行。"
         if command in ("/run", "/design"):
             if command == "/design":
                 self.workflow = "esp32-sensor-design"
@@ -250,7 +257,7 @@ class ChatSession:
             run_id = argument or self.run_id
             if not run_id:
                 raise ValueError("请指定运行 ID，或先使用 /run")
-            run = self.engine.store.get(run_id)
+            run = self.engine.store.project_run(run_id, self.project)
             self.run_id = run_id
             if command == "/approve":
                 self.engine.approve(run_id)

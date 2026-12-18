@@ -58,6 +58,11 @@ def create_server(root, port=8765):
 
     def conversation_data(project,session_id):
         directory,record=projects.conversation(project,session_id)
+        if record.get('run_id'):
+            try:
+                engine.store.project_run(record['run_id'], project)
+            except ValueError:
+                record['run_id'] = None
         return {k:record.get(k) for k in ('id','title','project','directory','created_at','updated_at','timeline','run_id','provider','workflow')}
 
     def design_data(project):
@@ -248,8 +253,8 @@ def create_server(root, port=8765):
                     self.send_data(public_run(run),201)
                 elif len(parts)==4 and parts[:2]==['api','runs']:
                     run_id,action=parts[2:]
+                    run=engine.store.project_run(run_id, data.get('project'))
                     if action=='advance':
-                        run=engine.store.get(run_id)
                         if run['status'] not in ('ready','running'):
                             raise ValueError('当前状态不能继续，请先审核或创建新运行')
                         start(run_id)
