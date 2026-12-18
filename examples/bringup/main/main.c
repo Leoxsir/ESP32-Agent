@@ -11,6 +11,13 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#ifdef FORGE_PLAN
+#include "probes.h"
+#define PLAN_FIELD ",\"plan\":\"" FORGE_PLAN "\""
+#else
+#define PLAN_FIELD ""
+#endif
+
 static uint32_t seq;
 
 static void emit(const char *type, uint32_t reply)
@@ -21,7 +28,7 @@ static void emit(const char *type, uint32_t reply)
     esp_err_t rc = esp_flash_get_size(NULL, &bytes);
     int64_t ms = esp_timer_get_time() / 1000;
     printf("{\"version\":1,\"type\":\"%s\",\"seq\":%" PRIu32 ",\"timestamp_ms\":%" PRId64
-           ",\"payload\":{\"app\":\"forge_bringup\",\"target\":\"%s\",\"reply_to\":%" PRIu32
+           ",\"payload\":{\"app\":\"forge_bringup\"" PLAN_FIELD ",\"target\":\"%s\",\"reply_to\":%" PRIu32
            ",\"uptime_ms\":%" PRId64 ",\"cores\":%u,\"heap_bytes\":%" PRIu32
            ",\"flash_bytes\":%" PRIu32 ",\"reset\":%d}}\n",
            type, seq++, ms, CONFIG_IDF_TARGET, reply, ms, (unsigned)chip.cores,
@@ -55,6 +62,12 @@ void app_main(void)
                     id = id * 10 + (*p++ - '0');
                 if (id && !strcmp(p, suffix)) emit("ack", id);
             }
+#ifdef FORGE_PLAN
+            if (used < sizeof(line) && !memchr(line, 0, used)) {
+                line[used] = 0;
+                probe_command(line);
+            }
+#endif
             used = 0;
         }
         int64_t now = esp_timer_get_time();

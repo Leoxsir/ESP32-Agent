@@ -41,3 +41,10 @@
 #diagnosis-body p{margin:5px 0 10px;color:#29374a}
 #diagnosis-dialog footer{flex-wrap:wrap;gap:6px}
 #diagnosis-answer{white-space:pre-wrap;line-height:1.65;max-height:32vh;overflow:auto}
+#peripheral-dialog{width:min(700px,95vw);max-height:90vh;overflow:auto;overflow-wrap:anywhere}
+#peripheral-rows section{padding:14px;margin:12px 0;border:1px solid var(--line);border-radius:12px}
+#peripheral-rows p{margin:6px 0;line-height:1.5}
+#peripheral-rows input,#peripheral-rows select{display:inline-block;width:auto;max-width:100%;margin:4px 8px 4px 0;border:1px solid #ddd;border-radius:6px;padding:6px}
+#peripheral-rows select+input{width:70%}
+#peripheral-dialog footer{flex-wrap:wrap;gap:6px}
+#peripheral-message,.probe-result{color:#23518e}

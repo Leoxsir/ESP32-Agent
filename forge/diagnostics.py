@@ -91,6 +91,8 @@ def diagnose(snapshot, design, source):
     if test and test["status"] == "failed":
         if test["checks"].get("chip") is False:
             findings.append("应答芯片与自检目标不一致，核对板上型号和编译目标。")
+        elif test["mode"] == "probe":
+            findings.append("外设探测失败，核对固件计划、测试条件与错误码，确认接线后复测。")
         elif test["mode"] == "match":
             findings.append("自定义命令验证失败，核对命令、换行、回包格式和等待时间。")
         elif not test["checks"].get("ack"):

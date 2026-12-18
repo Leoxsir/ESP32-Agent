@@ -123,7 +123,7 @@ class NativeIDF:
             write_json(self.config,dict(sdk=info["sdk"],tools=info["tools"]))
             return info
 
-    def start(self,project,session,data):
+    def start(self,project,session,data,generated=None):
         self.projects.conversation(project,session)
         with self.lock,self.terminals.guard:
             if self.terminals.active():
@@ -132,10 +132,14 @@ class NativeIDF:
                 self.detect(self.paths())
             info,argv,env=self.sdk
             target,kind,action=(data.get(k) for k in ("target","kind","action"))
-            if target not in info["targets"] or kind not in ("firmware","bringup") or action not in ("build","flash"):
+            if target not in info["targets"] or kind not in ("firmware","bringup","peripherals") or action not in ("build","flash"):
                 raise ValueError("无效的芯片、固件来源或操作")
             source=(resource_root()/"examples/bringup" if kind=="bringup"
                     else self.projects.inside(project,"firmware"))
+            if kind=="peripherals":
+                if generated is None:
+                    raise ValueError("请从当前审核方案生成外设固件")
+                source=generated
             if not (source/"CMakeLists.txt").is_file():
                 raise ValueError("固件缺少 CMakeLists.txt")
             sha=fingerprint(source)

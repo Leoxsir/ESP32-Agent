@@ -1,6 +1,7 @@
 """Bounded line parser. A simulated UI stream never enters this monitor."""
 import json
 import secrets
+import re
 import time
 from .diagnostics import observe
 
@@ -15,8 +16,9 @@ class Bench:
         self.sample=None
         self.received=0
         self.events={}
+        self.probes={}
 
-    def begin(self,mode,target=None,command=None,expected=None):
+    def begin(self,mode,target=None,command=None,expected=None,probe=None):
         if self.pending():
             raise ValueError("已有验证在运行")
         seq=secrets.randbelow(999999999)+1
@@ -25,6 +27,9 @@ class Bench:
                 raise ValueError("请选择预期芯片")
             command=json.dumps(dict(version=1,type="command",seq=seq,timestamp_ms=0,
                                     payload=dict(op="selftest")),separators=(",",":"))
+        elif mode=="probe" and probe:
+            command="PROBE {token} {slot} {arg} ".format(**probe)+str(seq)
+            expected=None
         elif mode=="match":
             if not all(isinstance(s,str) and s.strip() and len(s.encode())<=512
                        and "\n" not in s and "\r" not in s for s in (command,expected)):
@@ -33,6 +38,8 @@ class Bench:
             raise ValueError("不支持的验证模式")
         self.test=dict(mode=mode,status="running",target=target,command=command,expected=expected,
                        seq=seq,checks={},samples=0)
+        if mode=="probe":
+            self.test["probe"]=probe
         self.start=time.monotonic()
         self.discard=self.discard or bool(self.buffer)
         self.buffer=""
@@ -45,6 +52,9 @@ class Bench:
         if self.pending():
             self.test.update(status="passed" if passed else "failed",reason=reason,
                              elapsed_ms=int((time.monotonic()-self.start)*1000))
+            if self.test["mode"]=="probe":
+                p=self.test["probe"]
+                self.probes[p["token"]+"-"+str(p["slot"])]=self.test
             self.archive(self.test)
 
     def tick(self):
@@ -67,6 +77,26 @@ class Bench:
     def line(self,line):
         observe(self.events,line)
         test=self.test
+        if self.pending() and test["mode"]=="probe":
+            prefix="RESULT "+test["command"][6:]+" "
+            if line.startswith(prefix):
+                match=re.fullmatch(r"(-?[0-9]{1,9}) (-?[0-9]{1,9})(?: ([0-9]{1,5}))?",line[len(prefix):])
+                if match:
+                    rc,value=int(match[1]),int(match[2])
+                    mode=test["probe"]["mode"]
+                    if mode==7 and rc==0:
+                        if not match[3] or not 0<=value<=65535 or int(match[3])>65535:
+                            return
+                        test.update(raw_humidity=int(match[3]),temperature_c=round(-45+175*value/65535,2),
+                                    humidity_pct=round(100*int(match[3])/65535,2))
+                    elif match[3]:
+                        return
+                    if rc==0 and ((mode==8 and value!=0x60) or (mode==2 and value not in (0,1))
+                                  or (mode in (1,4) and value!=test["probe"]["arg"])):
+                        return
+                    test.update(rc=rc,value=value)
+                    self.finish(rc==0, "探测完成，待人工验收" if rc==0 else "外设探测失败，错误码 "+str(rc))
+                    return
         if self.pending() and test["mode"]=="match" and line!=test["command"].strip() and test["expected"] in line:
             test.update(response=line[:512])
             self.finish(True,"收到匹配的回包")
@@ -89,9 +119,16 @@ class Bench:
         if not isinstance(p.get("target"),str) or any(
                 type(p.get(k)) is not int or p[k]<0 for k in ("uptime_ms","flash_bytes","heap_bytes","cores")):
             return
+        if typ=="hello" or (self.sample and (p["uptime_ms"] < self.sample["uptime_ms"] or
+                p.get("plan")!=self.sample.get("plan") or p["target"]!=self.sample["target"])):
+            self.probes.clear()
+            if self.pending() and test["mode"]=="probe":
+                self.finish(False,"检测到板卡重启或固件变化")
         self.received+=1
         self.last=time.monotonic()
         self.sample={k:p[k] for k in ("uptime_ms","flash_bytes","heap_bytes","cores","target")}
+        if isinstance(p.get("plan"),str) and re.fullmatch("[a-f0-9]{20}",p["plan"]):
+            self.sample["plan"]=p["plan"]
         if not self.pending() or test["mode"]!="selftest":
             return
         checks=test["checks"]
@@ -122,5 +159,5 @@ class Bench:
             self.finish(True,"请求应答和连续两帧遥测通过")
 
     def snapshot(self):
-        return dict(events=self.events.copy(),sample=self.sample,received=self.received,test=self.test,
+        return dict(probes=self.probes.copy(),events=self.events.copy(),sample=self.sample,received=self.received,test=self.test,
                     stale=self.last is not None and time.monotonic()-self.last>3)

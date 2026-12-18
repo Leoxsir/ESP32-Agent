@@ -54,7 +54,7 @@ class SerialConsoles:
                 # Called while holding guard. Only compare consecutive identical probes.
                 key=(project,session_id)
                 probe=(port,int(baud),report["mode"],report["target"] if report["mode"]=="selftest"
-                       else (report["command"],report["expected"]))
+                       else report["probe"] if report["mode"]=="probe" else (report["command"],report["expected"]))
                 last=self.previous.get(key)
                 if last and last[0]==probe:
                     report["previous"]=last[1]
@@ -93,12 +93,16 @@ class SerialConsoles:
             with self.guard:
                 c["bench"].finish(False,"串口断开")
 
-    def verify(self,project,session,data):
+    def verify(self,project,session,data,probe=None):
         with self.guard:
             c=self.connections.get(project)
             if not c or c["stop"].is_set() or c["session_id"]!=session or c["port"]!=data.get("port"):
                 raise ValueError("请在当前会话连接目标实物串口")
-            text=c["bench"].begin(data.get("mode"),data.get("target"),data.get("command"),data.get("expected"))
+            if probe and (c["log"].name!=data.get("connection") or not c["bench"].sample
+                          or c["bench"].sample.get("plan")!=probe["token"]
+                          or c["bench"].sample["target"]!=data["target"] or c["bench"].snapshot()["stale"]):
+                raise ValueError("请连接匹配的外设测试固件，并等待最新遥测")
+            text=c["bench"].begin(data.get("mode"),data.get("target"),data.get("command"),data.get("expected"),probe)
             try:
                 self.send(project,text)
             except Exception:

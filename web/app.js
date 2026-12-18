@@ -450,12 +450,86 @@ $('#serial-port').onchange=()=>{if(state.serialConnected){$('#serial-note').text
 async function sendSerial(text){if($('#serial-port').value==='SIM0'){if(!state.virtualConnected)throw new Error('请先连接 SIM0');appendLog(state.serialLogs,'[SIM TX] '+text+'\n');try{const command=JSON.parse(text);appendLog(state.serialLogs,'[SIM RX] '+JSON.stringify({version:1,type:'ack',seq:Math.floor(bench.elapsed/1000)+1,timestamp_ms:Math.round(bench.elapsed),payload:{reply_to:command.seq??null,simulated:true}})+'\n');}catch(_){appendLog(state.serialLogs,'[SIM RX] '+text+'\n');}}else await api(projectURL('serial'),{action:'send',text:text+'\n'});}
 const idfBuilds=new Map(),lastConnections=new Map();
 let sdkInfo=null;
+let activePlan=null;
+const verdicts=new Map();
+const peripheralAPI=(action,data={})=>api(projectURL('peripherals'),{action,session_id:state.conversation.id,...data});
+function planCurrent(){
+  return activePlan&&activePlan.session===state.conversation?.id&&activePlan.project===state.project;
+}
+async function openPeripherals(){
+  const session=state.conversation.id,project=state.project;
+  const plan=await peripheralAPI('plan');
+  if(session!==state.conversation?.id||project!==state.project)return;
+  activePlan={...plan,project,session};
+  const msg=$('#peripheral-message'),container=$('#peripheral-rows');
+  container.replaceChildren();msg.textContent='';
+  const connection=lastConnections.get(project);
+  const key=JSON.stringify([session,plan.token,connection]);
+  const records=verdicts.get(key)||plan.rows.map(()=>({status:'待验',note:''}));
+  verdicts.set(key,records);
+  $('#peripheral-summary').textContent=plan.target+' · 版本 '+plan.revision+' · '+plan.rows.length+' 个外设 · '+(state.serialConnected?$('#serial-port').value:'未连接，请先编译下载外设固件');
+  const perform=async fn=>{
+    msg.textContent='';
+    try{
+      if(!planCurrent())throw Error('请重新打开当前设计的验收清单');
+      await fn();
+    }catch(error){msg.textContent=error.message;}
+  };
+  for(const row of plan.rows){
+    const record=records[row.slot],card=node('section');
+    const title=node('strong',row.ref+' · '+row.mpn+' · '+row.interface);
+    const nets=row.links.map(l=>l.signal+' → '+l.net+' (封装脚 '+l.package_pin+')').join('，');
+    card.append(title,node('p',nets),node('p',row.guide),node('p','验收要求 · '+row.criteria.join(' / ')));
+    if(row.mode){
+      const run=node('button','执行探测','small-button');
+      const input=node('input');
+      input.placeholder=row.mode!==4?'7 位地址，如 0xXX':'有效电平 0 或 1';
+      if([1,4,7,8].includes(row.mode))card.append(input);
+      const outcome=node('p','等待串口','probe-result');
+      outcome.dataset.slot=row.slot;
+      run.onclick=()=>perform(async()=>{
+        const port=$('#serial-port').value;
+        if(!state.serialConnected||!connection||connection!==lastConnections.get(project)||port==='SIM0')throw Error('请连接实物板卡后重新打开清单。');
+        const arg=input.value.trim()||([1,4,7,8].includes(row.mode)?null:'0');
+        if(arg===null||!/^(0x[0-9a-f]{1,2}|[0-9]{1,3})$/i.test(arg))throw Error('请填写地址或有效电平。');
+        if(!confirm(port+' · '+row.ref+' · GPIO '+row.gpios.join(', ')+'\n'+nets+'\n'+row.guide+'\n确认板卡、引脚及工装条件，并执行本项？'))return;
+        await peripheralAPI('probe',{connection,port,confirm:true,token:plan.token,slot:row.slot,arg:Number(arg)});
+        status.value=record.status='待验';
+        await pollSerial();
+      });
+      card.append(node('span','GPIO '+row.gpios.join(' / ')+'　'),run,outcome);
+    }
+    const status=node('select'),note=node('input');
+    for(const text of ['待验','通过','失败'])status.add(new Option(text,text));
+    status.value=record.status;note.value=record.note;note.maxLength=500;note.placeholder='实测依据或失败现象';
+    status.onchange=()=>record.status=status.value;
+    note.oninput=()=>record.note=note.value;
+    card.append(status,note);container.append(card);
+  }
+  $('#peripheral-source').onclick=()=>perform(async()=>{
+    const saved=await peripheralAPI('generate',{token:plan.token});
+    msg.textContent='已保存至对话产物 · '+saved.file;
+  });
+  $('#peripheral-save').onclick=()=>perform(async()=>{
+    if(!connection||lastConnections.get(project)!==connection)throw Error('请先连接板卡并重新打开清单');
+    const saved=await peripheralAPI('report',{token:plan.token,connection,entries:records});
+    msg.textContent=(saved.passed?'各项均已人工确认通过':'仍有待验或失败项')+' · '+saved.file;
+  });
+  $('#peripheral-build').onclick=()=>perform(async()=>{
+    $('#peripheral-dialog').close();await idfOpen();
+    $('#idf-kind').value='peripherals';$('#idf-target').value=plan.target;idfState();
+  });
+  modal('peripheral-dialog');
+}
+$('#peripheral-open').onclick=()=>openPeripherals().catch(showError);
 function idfState(){
   const build=idfBuilds.get(state.project),target=$('#idf-target').value,kind=$('#idf-kind').value;
   const match=build&&build.target===target&&build.kind===kind;
   const busy=state.terminalJobs.get(state.project);
   $('#idf-status').textContent=sdkInfo?sdkInfo.version+' · '+sdkInfo.targets.length+' 个目标 · '+state.project:'请先检测 SDK 和工具目录。';
-  $('#idf-build').disabled=!sdkInfo||!target||Boolean(busy&&!busy.done);
+  const invalid=kind==='peripherals'&&(!planCurrent()||activePlan.target!==target);
+  if(invalid)$('#idf-status').textContent=planCurrent()?'请检测 SDK 并选择 '+activePlan.target:'请从「外设验收」打开已审核设计。';
+  $('#idf-build').disabled=invalid||!sdkInfo||!target||Boolean(busy&&!busy.done);
   $('#idf-flash').disabled=$('#idf-build').disabled||!match||!$('#idf-port').value||state.serialConnected;
   $('#idf-build-info').textContent=match?'已编译 '+build.target+' · '+Object.keys(build.files).length+' 个镜像 · '+build.path:'下载前请编译当前目标。自检固件使用默认控制台，串口参数 115200。';
 }
@@ -485,7 +559,7 @@ $('#idf-detect').onclick=async()=>{
     const target=$('#idf-target');
     target.replaceChildren(new Option('请选择目标芯片',''));
     for(const name of result.targets)target.add(new Option(name,name));
-    target.value=idfBuilds.get(state.project)?.target||'';
+    target.value=$('#idf-kind').value==='peripherals'&&planCurrent()?activePlan.target:idfBuilds.get(state.project)?.target||'';
   }catch(error){$('#idf-error').textContent=error.message;}
   finally{button.disabled=false;idfState();}
 };
@@ -494,8 +568,8 @@ async function idfRun(action){
   const kind=$('#idf-kind').value,target=$('#idf-target').value,port=$('#idf-port').value;
   if(kind==='firmware'&&(state.code?.dirty||[...state.codeCache].some(([k,v])=>k.startsWith(project+':')&&v.dirty)))throw Error('请先保存固件编辑器中的修改。');
   const build=idfBuilds.get(project);
-  if(action==='flash'&&!confirm('确认写入 '+target+' · '+port+'？\n固件来源为 '+(kind==='bringup'?'板卡自检':'当前项目')+'。请核对实际芯片和端口，现有固件和分区数据可能被覆盖。'))return;
-  const job=await api(projectURL('idf'),{action,session_id,kind,target,port,confirm:build?.id,monitor:$('#idf-monitor').checked,baud:115200});
+  if(action==='flash'&&!confirm('确认写入 '+target+' · '+port+'？\n固件来源为 '+(kind==='bringup'?'板卡自检':kind==='peripherals'?'外设验收':'当前项目')+'。请核对实际芯片和端口，现有固件和分区数据可能被覆盖。'))return;
+  const job=await api(projectURL(kind==='peripherals'?'peripherals':'idf'),{action,session_id,kind,target,port,token:activePlan?.token,confirm:build?.id,monitor:$('#idf-monitor').checked,baud:115200});
   if(action==='build')idfBuilds.delete(project);
   state.terminalJobs.set(project,{id:job.id,cursor:0,done:false,idf:true});
   $('#idf-dialog').close();
@@ -620,6 +694,17 @@ async function pollSerial(){
     $('#serial-note').textContent=result.error||(result.connected?'已连接 '+result.port:'未连接');
   }
   const b=result.bench,s=b?.sample,t=b?.test;
+  if($('#peripheral-dialog').open&&planCurrent()){
+    for(const el of document.querySelectorAll('.probe-result')){
+      const id=el.dataset.slot;
+      const latest=t?.status==='running'&&t?.probe?.token===activePlan.token&&String(t.probe.slot)===id?t:b?.probes?.[activePlan.token+'-'+id];
+      el.textContent=result.session_id!==state.conversation.id?'请在当前对话连接板卡':latest?
+        comparison(latest)+(latest.status==='passed'?(latest.temperature_c!==undefined?
+          ' · '+latest.temperature_c+' °C · '+latest.humidity_pct+' %RH':latest.probe.mode===8?
+          ' · ID 0x'+latest.value.toString(16):latest.probe.mode===1?' · 地址 0x'+latest.value.toString(16)+' 应答':
+          [5,6].includes(latest.probe.mode)?' · 四字节一致':' · 返回值 '+latest.value):''):'尚未探测';
+    }
+  }
   const alerts=Object.keys(b?.events||{}).length+Number(t?.status==='failed')+Number(Boolean(b?.stale));
   $('#diagnose').disabled=!result.connection||result.session_id!==state.conversation?.id;
   $('#diagnose').textContent=alerts?'诊断 · '+alerts+' 项':'诊断';

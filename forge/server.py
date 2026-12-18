@@ -4,6 +4,10 @@ import mimetypes
 import re
 import secrets
 import threading
+import tempfile
+from pathlib import Path
+from . import peripherals
+from .drawing import approved_results
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 from . import eda
@@ -84,6 +88,44 @@ def create_server(root, port=8765):
                         circuit=run['results']['circuit']['deliverable']
                         data.update(components=circuit['components'],nets=circuit['nets'])
         return data
+
+    def peripheral_action(project, session, data):
+        _, record=projects.conversation(project,session)
+        run_id=record.get("run_id")
+        if not run_id:
+            raise ValueError("请打开已完成三次审核的设计对话")
+        with engine.locked():
+            run=engine.store.project_run(run_id,project)
+            results=approved_results(engine,project,run_id,run["revision"])
+            spec=peripherals.plan(results,run_id,run["revision"])
+        action=data.get("action")
+        if action=="plan":
+            return spec
+        if spec["token"]!=data.get("token"):
+            raise ValueError("外设方案已变化，请重新查看清单")
+        if action=="probe":
+            test=peripherals.probe(spec,data)
+            return serials.verify(project,session,dict(data,mode="probe",target=spec["target"]),test)
+        if action=="report":
+            evidence=serials.evidence(project,session,data.get("connection"))
+            if (evidence["bench"]["test"] or {}).get("status")=="running":
+                raise ValueError("请等待本轮测试结束")
+            report=peripherals.acceptance(spec,evidence,data.get("entries"))
+            report.update(time=now())
+            path=projects.archive(project,session,"outputs","acceptance.json",
+                                  json.dumps(report,ensure_ascii=False,indent=2))
+            return dict(file=path.name,passed=report["passed"])
+        if action not in ("generate","build","flash"):
+            raise ValueError("外设操作无效")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            peripherals.generate(folder,spec)
+            if action=="generate":
+                path=projects.archive(project,session,"outputs","peripherals.zip",peripherals.bundle(folder))
+                return dict(file=path.name)
+            if data.get("target")!=spec["target"] or data.get("kind")!="peripherals":
+                raise ValueError("编译目标必须与审核的芯片系列一致")
+            return native.start(project,session,data,generated=folder)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*_):
@@ -217,6 +259,8 @@ def create_server(root, port=8765):
                         finally:
                             with guard:
                                 jobs.discard('code')
+                    elif action=='peripherals':
+                        self.send_data(peripheral_action(project,session_id,data))
                     elif action=='idf':
                         if data.get('action')=='detect':
                             self.send_data(native.detect(data))
