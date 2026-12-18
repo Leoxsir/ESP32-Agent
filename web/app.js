@@ -155,6 +155,17 @@ function renderRun(run,feedback,revisionStage){
     retry.onclick=()=>runAction(run,'retry').catch(showError);
     card.append(node('p','保留已完成阶段和工具结果。重试会再次调用原模型，可能产生费用。'),retry);
   }
+  if(run.workflow==='environment-c1-test'){
+    const c=run.results.circuit;
+    card.append(node('p','C1 已导入 · 仅用于工程验证，未获正式批准'));
+    const details=node('details');
+    details.append(node('summary','待复核事项与资料缺口'),node('pre',[...c.deliverable.blocking_items,...c.validation.errors].join('\n')));
+    const draw=node('button','个人云端测试 / 查看结果','small-button primary');
+    draw.disabled=state.busy;
+    draw.onclick=()=>drawProject(run).catch(showError);
+    card.append(details,draw);
+    return card;
+  }
   if(run.status==='completed'){card.append(node('p',run.completion_boundary==='approved_for_schematic_only'?'三次审核完成，可进入后续原理图设计。':'本次工作流已完成，产物已按时间归档。'));
     if(run.workflow==='esp32-sensor-design'&&run.results.schematic_review?.human_reviewed){
       const draw=node('button','生成 / 查看原理图','small-button primary');
@@ -291,10 +302,11 @@ async function placeBoard(run,board,route,optimize){
 }
 async function drawProject(run){
   if(state.busy||run.id!==state.run?.id||run.project!==state.project)return;
-  if(!confirm('检查版本 '+run.revision+' 的批准记录并向嘉立创库查询料号。首次执行将新建工程并运行规则检查。若连续三次核实本次写入的网名错误，最多重建 8 根本次生成的导线一次。已有结果仅显示存档。继续吗？'))return;
+  const cloud=run.workflow==='environment-c1-test';
+  if(!confirm(cloud?'首次运行将把器件、参数和连接关系写入嘉立创个人云端独立测试工程，保存后重新打开并核对网表。已有报告只读。继续吗？':'检查版本 '+run.revision+' 的批准记录并向嘉立创库查询料号。首次执行将新建工程并运行规则检查。若连续三次核实本次写入的网名错误，最多重建 8 根本次生成的导线一次。已有结果仅显示存档。继续吗？'))return;
   clearError();setBusy(true,'正在核对器件并生成原理图，请勿关闭客户端…');
   try{
-    const r=await api('/api/runs/'+run.id+'/draw',{project:run.project,revision:run.revision});
+    const r=await api('/api/runs/'+run.id+'/draw',{project:run.project,revision:run.revision,cloud});
     if(state.project!==run.project||state.run?.id!==run.id)return;
     const response=await fetch(projectURL('download')+'?path='+encodeURIComponent(r.directory+'/preview.png'),{headers:{'X-Forge-Token':token}});
     if(!response.ok)throw new Error('预览读取失败，请查看项目内的绘图报告');
@@ -327,7 +339,12 @@ async function drawProject(run){
     if(!r.matched||drc?.status==='review')body.append(node('p','请查看差异与规则明细。设计有误时回退对应阶段，修订并重新审核。'));
     if(r.format_summary?.warning)body.append(node('p','源文件检查有 '+r.format_summary.warning+' 条警告，详见 format.json。'));
     if(r.errors.length)body.append(node('pre',r.errors.join('\n')));
-    const files=['netlist.json','comparison.json','format.json','preview.png'];
+    if(r.cloud){
+      if(r.recovery)body.append(node("p",r.recovery));
+      body.append(node('p','个人云端测试 · 重开工程网表'+(r.reopened.matched?'一致':'不一致')+' · 未运行本地源文件格式检查'));
+      if(r.reopened.errors.length)body.append(node('pre',r.reopened.errors.join('\n')));
+    }
+    const files=['netlist.json','comparison.json',r.cloud?'reopened.json':'format.json','preview.png'];
     if(r.layout)files.push('sheet.json','layout.json','overlap.json');
     if(drc)files.push('verification.json','drc.json');
     if(r.repair_count)files.push('before-repair.json');
@@ -398,6 +415,18 @@ $('#new-project').onclick=()=>{modal('project-dialog');$('#project-name').focus(
 $('#new-chat').onclick=()=>newConversation().catch(showError);
 $('#refresh-projects').onclick=()=>refreshProjects().catch(showError);
 $('#project-form').onsubmit=async e=>{e.preventDefault();try{const p=await api('/api/projects',{title:$('#project-name').value});$('#project-dialog').close();$('#project-name').value='';await refreshProjects();await selectProject(p.id);}catch(error){showError(error);}};
+$('#import-trial').onclick=async()=>{
+  if(state.busy||!state.project)return;
+  const project=state.project;
+  clearError();setBusy(true,'校验环境监测设计和来源文件…');
+  try{
+    const r=await api(projectURL('import-design'),{});
+    if(project!==state.project)return;
+    state.conversations=await api(projectURL('conversations'));
+    await selectConversation(r.id);
+  }catch(error){showError(error);}
+  finally{setBusy(false);}
+};
 $('#open-folder').onclick=()=>api(projectURL('open-folder'),{session_id:state.conversation?.id}).catch(showError);
 
 async function loadSettings(){state.settings=await api('/api/settings');const select=$('#settings-provider');const value=select.value;select.replaceChildren();for(const s of state.settings.filter(s=>s.id!=='mock')){const o=node('option',s.id);o.value=s.id;select.append(o);}if(value)select.value=value;showSettings();}

@@ -36,7 +36,15 @@ def validate_design(data, phase, project_root, upstream=None):
         return {"ready_for_review": False, "errors": ["交付字段类型/关联结构不合法，请修订方案"], "checks": "结构校验未通过"}
 
 
-def _validate_design(data, phase, project_root, upstream=None):
+def circuit_trial_errors(data, project_root, upstream):
+    """Report structural errors separately for a draft whose holds were checked by the importer."""
+    try:
+        return _validate_design(data, "circuit", project_root, upstream, trial=True)["errors"]
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return ["工程验证数据结构无效"]
+
+
+def _validate_design(data, phase, project_root, upstream=None, *, trial=False):
     errors = []
     upstream = upstream or {}
     def need(ok, message):
@@ -65,7 +73,8 @@ def _validate_design(data, phase, project_root, upstream=None):
     need(data.get("phase") == phase, "阶段 phase 不匹配")
     need(data.get("simulated") is False, "模拟/未声明真实性的报告不能批准为硬件设计")
     need(bool(data.get("report_markdown")), "缺少面向用户的完整报告 report_markdown")
-    need(isinstance(data.get("blocking_items"), list) and not data["blocking_items"], "存在阻塞项或缺少 blocking_items")
+    if not trial:
+        need(isinstance(data.get("blocking_items"), list) and not data["blocking_items"], "存在阻塞项或缺少 blocking_items")
     unresolved = {"TBD", "TODO", "待定", "待核验", "未知"}
     critical = {"mpn", "package", "package_pin", "pin_name", "number", "name", "net", "value", "footprint", "lcsc", "voltage"}
     def scan(value):
@@ -212,7 +221,7 @@ def _validate_design(data, phase, project_root, upstream=None):
             need(ref not in bom, "BOM 位号重复: " + ref)
             bom[ref] = item
             need(bool(re.fullmatch(r"C[1-9][0-9]*", str(item.get("lcsc", "")))), "嘉立创编号缺失/无效: " + ref)
-            refs(item, "BOM " + ref, ("manufacturer", "lcsc"))
+            refs(item, "BOM " + ref, ("lcsc",) if trial else ("manufacturer", "lcsc"))
             code = str(item.get("lcsc", ""))
             mpn = str(item.get("mpn", ""))
             need(catalog_parts.setdefault(code, mpn.casefold()) == mpn.casefold(),

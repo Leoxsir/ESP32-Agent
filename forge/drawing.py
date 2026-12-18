@@ -1,4 +1,4 @@
-"""Create new local schematics only. Existing editor sessions are never write targets."""
+"""Create new schematics only. Existing editor sessions are never write targets."""
 import base64
 import json
 import math
@@ -38,6 +38,23 @@ def editor(cli):
             raise RuntimeError("请检查绘图会话是否已关闭")
 
 
+def same_package(requested, package):
+    """Normalize typography, retaining family, pin count, dimensions and suffixes."""
+    a, b = (str(x or "").strip().upper() for x in (requested, package))
+    if not a or not b:
+        return False
+    if a == b or (re.fullmatch(r"[RC]\d{4}",a) and a[1:] == b):
+        return True
+    def qfn(name):
+        m = re.fullmatch(r"(QFN|WQFN|VQFN|TQFN)-?(\d+) *(?:\(([^()]+)\)| (.+))",name)
+        if m:
+            size = re.fullmatch(r"(\d+(?:\.\d+)?) *[X×*] *(\d+(?:\.\d+)?)(?: *MM)?", (m[3] or m[4]).strip())
+            if size:
+                return m[1], m[2], size[1], size[2]
+    normalized = qfn(a)
+    return normalized is not None and normalized == qfn(b)
+
+
 def plan(circuit, devices, decoration=None):
     """Pack within a landscape sheet, snapping pin endpoints to the 5-unit grid."""
     library = {d["lcsc"]: d for d in devices}
@@ -51,8 +68,7 @@ def plan(circuit, devices, decoration=None):
             raise ValueError(f"{ref} 库型号与审核记录不一致")
         package = str(device.get("footprint") or "").strip().upper()
         requested = str(item["footprint"]).strip().upper()
-        if not package or (requested != package and not
-                (re.fullmatch(r"[RC]\d{4}", requested) and requested[1:] == package)):
+        if not same_package(requested, package):
             raise ValueError(f"{ref} 审核封装 {requested} 与目录封装 {package or '缺失'} 不一致，请先核对")
         pins = [dict(number=str(p["number"]), net=p["net"]) for p in components[ref]]
         if sorted(p["number"] for p in pins) != sorted(device["pins"]):
@@ -184,7 +200,7 @@ def verify(invoke, ctx, circuit, wires, out):
                 entry["result"] = invoke(api.REPAIR, dict(ctx, wire=change))
                 write_json(out/"verification.json", audit)
         finally:
-            if invoke(api.PERSIST, ctx) is not True:
+            if invoke(api.SAVE_CLOUD if ctx.get("cloud") else api.PERSIST, ctx) is not True:
                 raise RuntimeError("未确认纠错落盘")
     return report
 
@@ -202,42 +218,57 @@ def design_rules(invoke, ctx):
                 warnings=warnings, rules=dict(Counter(i["rule"] for i in issues)), issues=issues)
 
 
-def generate(circuit, out, name):
+def save_preview(invoke, ctx, region, out):
+    png = base64.b64decode(invoke(api.PREVIEW, dict(ctx, region=region)), validate=True)
+    if not png.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise RuntimeError("未返回有效的 PNG 预览")
+    (out/"preview.png").write_bytes(png)
+
+
+def generate(circuit, out, name, *, cloud=False):
     cli = eda.executable()
     info = eda.doctor(cli)
-    if info["mode"] != "HALF_OFFLINE":
+    if cloud and info["mode"] != "ONLINE":
+        raise ValueError("个人云端测试需要在线模式")
+    if not cloud and info["mode"] != "HALF_OFFLINE":
         raise ValueError("当前绘图仅支持半离线模式，未自动切换模式")
     with editor(cli) as invoke:
         devices = []
         unique = [dict(lcsc=code, mpn=mpn) for code, mpn in
                   dict.fromkeys((b["lcsc"], b["mpn"]) for b in circuit["bom"])]
+        if cloud:
+            bindings = {row["LCSC"]:row for row in circuit["library"]}
+            for part in unique:
+                part["binding"] = bindings[part["lcsc"]]
         for i in range(0, len(unique), 8):
             devices.extend(invoke(api.PREFLIGHT, unique[i:i+8]))
         decoration = {}
         parts, region = plan(circuit, devices, decoration)
         write_json(out/"sheet.json", decoration)
         write_json(out/"layout.json", parts)
-        paths = invoke("return await eda.sys_FileSystem.getProjectsPaths();", None)
-        if not isinstance(paths, list) or not paths:
-            raise RuntimeError("未获取到本地工程位置，请检查 EDA 外部交互权限")
+        if not cloud:
+            paths = invoke("return await eda.sys_FileSystem.getProjectsPaths();", None)
+            if not isinstance(paths, list) or not paths:
+                raise RuntimeError("未获取到本地工程位置，请检查 EDA 外部交互权限")
         # Creation can succeed even when the CLI response is lost. Never silently repeat it.
         write_json(out/"created.json", dict(name=name, status="requested"))
         pid = invoke(api.CREATE, name)
         write_json(out/"created.json", dict(name=name, projectId=pid))
-        for _ in range(20):
-            manifest = next((Path(path)/name/(name+".eprj3") for path in paths
-                             if (Path(path)/name/(name+".eprj3")).is_file()), None)
-            if manifest:
-                break
-            time.sleep(0.25)
-        if not manifest:
-            raise RuntimeError(f"未找到新工程 {name} 的 .eprj3 文件，停止写入")
+        if not cloud:
+            for _ in range(20):
+                manifest = next((Path(path)/name/(name+".eprj3") for path in paths
+                                 if (Path(path)/name/(name+".eprj3")).is_file()), None)
+                if manifest:
+                    break
+                time.sleep(0.25)
+            if not manifest:
+                raise RuntimeError(f"未找到新工程 {name} 的 .eprj3 文件，停止写入")
         if invoke(api.OPEN, pid) is not True:
             raise RuntimeError("新工程未能打开")
         page = invoke(api.PAGE, pid)
         if page["projectId"] != pid:
             raise RuntimeError("工程 ID 不一致")
-        ctx = {"page": page}
+        ctx = {"page": page, "cloud": cloud}
         wires = {}
         branches = []
         try:
@@ -250,12 +281,18 @@ def generate(circuit, out, name):
                     wires[(part["ref"], wire["number"])] = wire
             if decoration and invoke(api.DECORATE, dict(ctx, sheet=decoration, branches=branches)) is not True:
                 raise RuntimeError("图页标注未确认")
+            if cloud:
+                if not decoration:
+                    decoration = dict(frames=[], labels=[], flags=[], links=[], traces=[])
+                if invoke(api.CLOUD_CANVAS, dict(ctx, sheet=decoration, branches=branches)) is not True:
+                    raise RuntimeError("云端画布写入未确认")
         finally:
-            if invoke(api.PERSIST, ctx) is not True:
+            if invoke(api.SAVE_CLOUD if ctx.get("cloud") else api.PERSIST, ctx) is not True:
                 raise RuntimeError("未确认工程写入")
-        sheets = list((manifest.parent/"sch").rglob("*.esch2"))
-        if len(sheets) != 1:
-            raise RuntimeError("未找到唯一的已保存图页")
+        if not cloud:
+            sheets = list((manifest.parent/"sch").rglob("*.esch2"))
+            if len(sheets) != 1:
+                raise RuntimeError("未找到唯一的已保存图页")
         report = verify(invoke, ctx, circuit, wires, out)
         audit = json.loads((out/"verification.json").read_text(encoding="utf-8"))
         report["repair_count"] = len(audit["repairs"])
@@ -274,17 +311,52 @@ def generate(circuit, out, name):
         write_json(out/"overlap.json", overlap)
         report["overlap"] = dict(checked=overlap["checkedCount"], collisions=len(overlap["overlaps"]),
                                  unchecked=report["components"] if "reason" in overlap else len(overlap["uncheckedComponents"]))
-        check = eda.call(cli, "format", "validate", "--file", str(sheets[0]))
-        write_json(out/"format.json", check)
-        if check.get("ok") is not True:
-            raise RuntimeError("源文件校验未通过，详见 format.json")
+        if not cloud:
+            check = eda.call(cli, "format", "validate", "--file", str(sheets[0]))
+            write_json(out/"format.json", check)
+            if check.get("ok") is not True:
+                raise RuntimeError("源文件校验未通过，详见 format.json")
         write_json(out/"comparison.json", report)
-        png = base64.b64decode(invoke(api.PREVIEW, dict(ctx, region=region)), validate=True)
-        if not png.startswith(b"\x89PNG\r\n\x1a\n"):
-            raise RuntimeError("未返回有效的 PNG 预览")
-        (out/"preview.png").write_bytes(png)
+        if not cloud:
+            save_preview(invoke, ctx, region, out)
+    if cloud:
+        return read_cloud(cli, circuit, out, ctx, region,
+                          dict(report, manifest=name, cloud=True, version=info["version"], projectId=pid))
     return dict(report, manifest=str(manifest), version=info["version"], projectId=pid,
                 format_summary=check.get("summary", {}))
+
+
+def read_cloud(cli, circuit, out, ctx, region, report):
+    """Read an existing page in a fresh session. Never initialize a missing sheet."""
+    pid = report["projectId"]
+    with editor(cli) as reopen:
+        if (pid != ctx["page"]["projectId"] or reopen(api.OPEN, pid) is not True
+                or reopen(api.READ_PAGE, ctx) is not True):
+            raise RuntimeError("重新打开云端工程时图页不一致")
+        saved = reopen(api.EXPORT, ctx)
+        if saved.get("projectId") != pid:
+            raise RuntimeError("云端回读工程 ID 不符")
+        write_json(out/"reopened.json", saved)
+        check = compare(circuit, saved)
+        details = reopen(api.CLOUD_DETAILS, ctx)
+        check["details"] = details
+        expected = sorted([comp["ref"], str(pin["number"])] for comp in circuit["components"]
+                          for pin in comp["pins"] if pin["net"] is None)
+        if sorted(details["nc"]) != expected:
+            check["errors"].append("NC 标记不一致")
+        layout = report["layout"]
+        if (details["frames"] != layout["frames"] or details["flags"] != layout["flags"]
+                or details["texts"] != layout["frames"] + layout["labels"]):
+            check["errors"].append("功能区、标注或电源符号数量不一致")
+        check["matched"] = check["matched"] and not check["errors"]
+        report["reopened"] = check
+        report["matched"] = report["matched"] and check["matched"]
+        drc = design_rules(reopen, ctx)
+        write_json(out/"drc.json", drc)
+        report["drc"] = {k:v for k,v in drc.items() if k != "issues"}
+        write_json(out/"comparison.json", report)
+        save_preview(reopen, ctx, region, out)
+    return report
 
 
 def approved_results(engine, project, run_id, revision):
@@ -301,13 +373,22 @@ def approved_results(engine, project, run_id, revision):
     return results
 
 
-def draw(engine, project, run_id, revision):
+def draw(engine, project, run_id, revision, *, cloud=False):
     if not re.fullmatch("[a-f0-9]{12}", run_id) or type(revision) is not int:
         raise ValueError("无效运行或版本")
     projects = Projects(engine.root)
     root = projects.path(project)
     with engine.locked(), workspace_lock(root/".eda.lock"):
-        results = approved_results(engine, project, run_id, revision)
+        if cloud:
+            from .trial import WORKFLOW, snapshots
+            run = engine.store.project_run(run_id, project)
+            if run["workflow"] != WORKFLOW or run["revision"] != revision:
+                raise ValueError("仅允许独立 C1 测试记录创建个人云端工程")
+            results, fingerprint = snapshots(projects, project)
+            if run["fingerprint"] != fingerprint or results != run["results"]:
+                raise ValueError("草案或引用资料已变更，请重新导入")
+        else:
+            results = approved_results(engine, project, run_id, revision)
         relative = f"artifacts/{run_id}/drawing-{revision}"
         out = projects.inside(project, relative)
         if (out/"report.json").is_file():
@@ -315,11 +396,11 @@ def draw(engine, project, run_id, revision):
         if (out/"created.json").exists():
             raise ValueError(f"该版本已有未完成的工程，请先核对 {relative}/created.json，避免重复创建")
         out.mkdir(parents=True, exist_ok=True)
-        name = "Forge-" + uuid.uuid4().hex[:12]
+        name = ("Forge-C1-" if cloud else "Forge-") + uuid.uuid4().hex[:12]
         engine.store.event(run_id, "eda.started", {"revision":revision, "name":name})
         try:
             circuit = sheet.reviewed(results["circuit"]["deliverable"], results["mcu_pins"]["deliverable"])
-            result = generate(circuit, out, name)
+            result = generate(circuit, out, name, cloud=True) if cloud else generate(circuit, out, name)
             result.update(revision=revision, directory=relative)
             write_json(out/"report.json", result)
             engine.store.event(run_id, "eda.finished", {"revision":revision, "matched":result["matched"]})

@@ -51,6 +51,8 @@
 
 ## 白色三栏工作台
 
+已有环境监测快照的项目可点击“导入 C1”，核对资料后选择“个人云端测试 / 查看结果”。首次绘图需确认，程序保存后用独立会话重新核对网表。详见[输入文件、操作步骤和复读结果](docs/environment-c1/cloud-test.md)。正式审核及半离线绘图入口保持原有条件。
+
 左侧项目与历史对话，中间运行过程/对话和底部命令终端，右上功能仿真、右下可编辑固件。每个新对话自动创建按时间命名的目录，分别保存 AI 输出、上传资料、最终输出和日志。通过第二次引脚审核后自动生成 `esp32-pin-functions.md`。
 
 支持真实串口枚举/收发、资料上传与 PDF 文字提取、代码手工编辑/AI 草稿及修改前后归档。右上当前是 GPIO/ADC/按键/串口功能模型，不执行任意 ESP32 固件；详情见 [工作台说明](docs/workbench.md)。
@@ -229,6 +231,8 @@ python3 projects/demo/host/monitor.py
 同步约定见 [AGENTS.md](https://github.com/Leoxsir/ESP32-Agent/blob/main/AGENTS.md)。本机 Codex 通过 GitHub 连接器同步，提交说明中的 `Local-Commit` 对应原始本地提交，发布前逐一比对文件树摘要，克隆仓库不会自动启用后台同步。运行数据、导入资料与打包结果留在本机。遇到远端分叉、验证失败或凭据不可用时暂停推送，保留本地改动。
 
 ### 近期更新
+
+- **2026-12-18**　第 31 阶段接入 [C1 云端原理图验证](docs/environment-c1/cloud-test.md)。用带 pypdf 的 Python 执行 `python3 -B -m forge --root "$PWD" serve`。首次重开丢失导线，改用画布补写后，38 个位号、145 个引脚和 24 个网络复读一致。原理图 DRC 有 1 条警告，35 个位号缺少原厂资料，未通过生产审核。临时副本 223 项测试通过。
 
 - **2026-12-18**　第 30 阶段提供 [C1 电路草案](docs/environment-c1/review.md)、[系统库快照](docs/environment-c1/library.csv)和[连接定义](docs/environment-c1/wiring.csv)。在源码根目录执行 `python3 -B scripts/environment_circuit.py release/C1`，使用新目录导出电路 JSON、BOM、物料汇总、接线表和逐网报告。加 `--review 项目/artifacts/environment-B1/文件名.json` 可重新核对本地 B1 及其资料。临时副本运行 `python3 -B -m unittest discover -s tests` 通过 217 项测试，已比对符号与焊盘编号。引脚电气复核、板厂层叠和峰值供电仍待验证，未执行原理图 ERC、PCB DRC 或实测。
 

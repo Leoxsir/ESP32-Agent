@@ -10,6 +10,13 @@ for (const part of input) {
     throw Error(part.lcsc+" 型号或库绑定不匹配 "+part.mpn);
   const g = await eda.lib_Symbol.getGeometry(d.symbol.uuid,d.symbol.libraryUuid);
   if (!g?.fullBBox || !g.pins?.length) throw Error(part.lcsc+" 缺少引脚几何");
+  if(part.binding){
+    const b=part.binding;
+    const geometry=await eda.lib_Footprint.getGeometry(d.footprint.uuid,d.footprint.libraryUuid);
+    if(d.uuid!==b.DeviceUUID || d.symbol.uuid!==b.SymbolUUID || d.footprint.uuid!==b.FootprintUUID ||
+       geometry.pads.map(p=>String(p.padNumber)).sort().join(" ")!==b.PadNumbers)
+      throw Error(part.lcsc+" 实时器件、符号、封装或焊盘变化");
+  }
   found.push({lcsc:part.lcsc,mpn:part.mpn,libraryUuid:d.libraryUuid,name:d.name,
     footprint:props["Supplier Footprint"],bbox:g.fullBBox,vertical:g.pins.some(p=>["top","bottom"].includes(p.side)),
     inline:g.pins.every(p=>p.y===0),edges:Object.fromEntries(g.pins.map(p=>[String(p.pinNumber),p.side])),
@@ -21,7 +28,7 @@ return found;
 CREATE = r"""
 const id = await eda.dmt_Project.createProject(input,input,undefined,undefined,
   "Hardware Agent Forge",undefined,"eprj3");
-if (!id) throw Error("无法创建本地工程");
+if (!id) throw Error("无法创建新工程");
 return id;
 """
 
@@ -96,6 +103,7 @@ for (const pin of pins) {
     continue;
   }
   const line=[pin.x,pin.y,pin.x+len*vector[0],pin.y+len*vector[1]];
+  if(input.cloud){branches.push({line,net:expected.net});continue;}
   const wire=await checked(eda.sch_SourcePrimitiveWire.add({...a,net:expected.net,line}));
   wires.push({number:expected.number,line,id:wire.primitiveId,net:wire.net});
 }
@@ -104,6 +112,10 @@ return {ref:c.designator,count:pins.length,wires,branches};
 
 DECORATE = COMMON + r"""
 const {frames,labels,flags,links,traces}=input.sheet;
+if(input.cloud){
+  for(const flag of flags)await checked(eda.sch_SourcePrimitiveComponent.addNetFlag({...a,...flag}));
+  return true;
+}
 for(const f of frames){
   await checked(eda.sch_SourcePrimitiveRectangle.add({...a,x:f.x,y:f.y,width:f.width,height:f.height}));
   await checked(eda.sch_SourcePrimitiveText.add({...a,x:f.x+10,y:f.y+f.height-16,text:f.title}));
@@ -164,4 +176,70 @@ const bytes=new Uint8Array(await file.arrayBuffer());
 let text="";
 for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));
 return btoa(text);
+"""
+
+SAVE_CLOUD = COMMON + r"""
+const tab=await eda.dmt_EditorControl.openDocument(doc);
+if (!tab || !await eda.dmt_EditorControl.waitForDocumentReady(tab,15000)) throw Error("图页未就绪");
+if (!(await eda.sch_Document.waitForAllDocsConsistent({timeoutMs:20000})).ok) throw Error("画布未同步");
+return await eda.sch_Document.save();
+"""
+
+# In online projects the source API can acknowledge wires and annotations
+# visible only to the current session. Commit those through the open canvas.
+CLOUD_CANVAS = COMMON + r"""
+const {frames,labels,flags,links,traces}=input.sheet;
+const tab=await eda.dmt_EditorControl.openDocument(doc);
+if(!tab || !await eda.dmt_EditorControl.waitForDocumentReady(tab,15000) ||
+    !(await eda.sch_Document.waitForAllDocsConsistent({timeoutMs:20000})).ok)
+  throw Error("画布未同步");
+if((await eda.sch_PrimitiveWire.getAll()).length ||
+   (await eda.sch_PrimitiveRectangle.getAll()).length ||
+   (await eda.sch_PrimitiveText.getAll()).length)throw Error("图页已存在导线或标注");
+const lines=[];
+for(const [i,t] of traces.entries()){
+  const ends=input.branches.filter(p=>p.trace===i).sort((p,q)=>p.x-q.x);
+  if(ends.length!==2 || ends[0].side!=="right" || ends[1].side!=="left" ||
+    ends.some(p=>p.y!==t.y || p.net!==t.net))throw Error("同网直连端点不符");
+  lines.push({net:t.net,line:[ends[0].x,t.y,ends[1].x,t.y]});
+}
+for(const seg of [...input.branches,...links]){
+  if(seg.trace!==undefined)continue;
+  if(seg.bus!==undefined && flags[seg.bus]?.net!==seg.net)throw Error("母线分组错误");
+  lines.push(seg);
+}
+for(const seg of lines){
+  if(!await eda.sch_PrimitiveWire.create(seg.line,seg.bus===undefined?seg.net:undefined))
+    throw Error("画布导线创建失败");
+}
+for(const f of frames){
+  if(!await eda.sch_PrimitiveRectangle.create(f.x,f.y+f.height,f.width,f.height))
+    throw Error("功能区创建失败");
+  labels.push({x:f.x+10,y:f.y+f.height-16,text:f.title});
+}
+for(const l of labels){
+  if(!await eda.sch_PrimitiveText.create(l.x,l.y,l.text))throw Error("文字创建失败");
+}
+return true;
+"""
+
+READ_PAGE = r"""
+if (!await eda.dmt_Project.waitForReady(input.page.projectId,12000)) throw Error("工程未就绪");
+""" + COMMON + r"""
+const s=await eda.dmt_Schematic.getAllSchematicsInfo();
+if(s.length!==1 || s[0].page?.length!==1 || s[0].parentProjectUuid!==a.projectId ||
+   s[0].page[0].uuid!==doc)throw Error("云端工程图页发生变化");
+return true;
+"""
+
+CLOUD_DETAILS = COMMON + r"""
+const all=await eda.sch_PrimitiveComponent.getAll();
+const nc=[];
+for(const c of all.filter(c=>c.designator)){
+  const pins=await eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId(c.primitiveId);
+  for(const p of pins)if(p.noConnected)nc.push([c.designator,String(p.pinNumber)]);
+}
+return {nc,flags:all.filter(c=>c.net).length,
+  frames:(await eda.sch_PrimitiveRectangle.getAll()).length,
+  texts:(await eda.sch_PrimitiveText.getAll()).length};
 """

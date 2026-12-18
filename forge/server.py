@@ -279,6 +279,9 @@ def create_server(root, port=8765):
                     if action=='conversations':
                         session=ChatSession(engine.root,data.get('provider','mock'),project,workflow=data.get('workflow','esp32-sensor-design'))
                         self.send_data(conversation_data(project,session.id),201)
+                    elif action=='import-design':
+                        from .trial import start as import_trial
+                        self.send_data(import_trial(engine, project), 201)
                     elif action=='assurance':
                         self.send_data(assurance.action(engine,project,session_id,data))
                     elif action=='upload':
@@ -406,7 +409,7 @@ def create_server(root, port=8765):
                         reserve(run_id)
                         try:
                             args = (engine, run['project'], run_id, data.get('revision'))
-                            self.send_data(draw(*args) if action=='draw' else create(*args, data.get('board'), route=action=='route', optimize=action=='optimize'))
+                            self.send_data(draw(*args, cloud=data.get('cloud') is True) if action=='draw' else create(*args, data.get('board'), route=action=='route', optimize=action=='optimize'))
                         finally:
                             with guard:
                                 jobs.discard(run_id)
