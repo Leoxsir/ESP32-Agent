@@ -22,11 +22,13 @@ def stage_assets():
     stage = ROOT / "build/seed"
     if stage.exists():
         shutil.rmtree(stage)
-    for directory in ("config", "workflows", "web", "projects/demo", "skills"):
+    for directory in ("config", "workflows", "web", "projects/demo", "skills", "examples/bringup"):
         source = ROOT / directory
         for item in source.rglob("*"):
             relative = item.relative_to(ROOT)
             if not item.is_file() or item.is_symlink() or any(part.startswith(".") or part in ("artifacts", "__pycache__") for part in relative.parts):
+                continue
+            if directory=="examples/bringup" and relative.parts[2:] not in (("CMakeLists.txt",),("main","CMakeLists.txt"),("main","main.c")):
                 continue
             if directory == "projects/demo" and (relative.parts[2:4] == ("hardware", "eda") or any(part in {"conversations", "outputs", "docs", "sources"} for part in relative.parts[2:])):
                 continue
@@ -53,7 +55,7 @@ def build(require_installer=False):
             "--paths", str(ROOT), "--collect-all", "webview", "--collect-submodules", "keyring.backends",
             "--hidden-import", "serial", "--hidden-import", "certifi",
             "--exclude-module", "PyQt5", "--exclude-module", "PyQt6", "--exclude-module", "PySide2", "--exclude-module", "PySide6"]
-    for directory in ("config", "workflows", "web", "projects", "skills"):
+    for directory in ("config", "workflows", "web", "projects", "skills", "examples"):
         args += ["--add-data", str(stage / directory) + os.pathsep + directory]
     if sys.platform == "darwin":
         args += ["--osx-bundle-identifier", "local.hardwareagent.forge"]

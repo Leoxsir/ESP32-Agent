@@ -31,8 +31,9 @@
     <div class="composer-meta"><span id="activity-label">对话与产物自动保存在本机</span><span>Ctrl / ⌘ ↵ 发送</span></div>
   </section>
   <section class="terminal-panel" aria-label="终端与串口">
-    <header class="terminal-header"><div class="tabs"><button class="tab active" id="terminal-tab">终端</button><button class="tab" id="serial-tab">串口监视器</button></div><div class="terminal-actions"><span id="terminal-cwd" title="命令在当前项目目录执行"></span><button id="terminal-stop" class="icon-button" title="停止命令" hidden>■</button><button id="terminal-clear" class="icon-button" title="清空视图">⌫</button><button id="terminal-toggle" class="icon-button" title="折叠终端">⌄</button></div></header>
-    <div id="terminal-body"><div id="serial-toolbar" class="serial-toolbar" hidden><select id="serial-port" aria-label="COM 端口"><option value="SIM0">SIM0 · 模拟串口</option></select><select id="serial-baud" aria-label="波特率"><option>115200</option><option>9600</option><option>230400</option><option>460800</option></select><button id="serial-refresh" class="icon-button" title="刷新 COM 端口">↻</button><button id="serial-connect" class="small-button" title="打开实物串口可能触发设备复位">连接</button><span id="serial-note">未连接</span></div><pre id="terminal-output" class="terminal-output">终端就绪。输入命令后按 Enter 执行。
+    <header class="terminal-header"><div class="tabs"><button class="tab active" id="terminal-tab">终端</button><button class="tab" id="serial-tab">串口监视器</button><button id="idf-open" class="tab">ESP-IDF</button></div><div class="terminal-actions"><span id="terminal-cwd" title="命令在当前项目目录执行"></span><button id="terminal-stop" class="icon-button" title="停止命令" hidden>■</button><button id="terminal-clear" class="icon-button" title="清空视图">⌫</button><button id="terminal-toggle" class="icon-button" title="折叠终端">⌄</button></div></header>
+    <div id="terminal-body"><div id="serial-toolbar" class="serial-toolbar" hidden><select id="serial-port" aria-label="COM 端口"><option value="SIM0">SIM0 · 模拟串口</option></select><select id="serial-baud" aria-label="波特率"><option>115200</option><option>9600</option><option>230400</option><option>460800</option></select><button id="serial-refresh" class="icon-button" title="刷新 COM 端口">↻</button><button id="serial-connect" class="small-button" title="打开实物串口可能触发设备复位">连接</button><button class="small-button" id="bench-open" disabled>功能验证</button><span id="serial-note">未连接</span></div>
+    <div id="bench-strip" hidden><span id="bench-live"></span><strong id="bench-status" role="status"></strong></div><pre id="terminal-output" class="terminal-output">终端就绪。输入命令后按 Enter 执行。
 </pre><div class="terminal-input-row"><span id="terminal-prompt">❯</span><input id="terminal-input" aria-label="终端命令" placeholder="在项目目录运行命令…" autocomplete="off"><button id="terminal-run" class="icon-button" title="执行">↵</button></div></div>
   </section>
 </main>
@@ -53,6 +54,38 @@
   </section>
 </aside>
 </div>
+<dialog id="idf-dialog">
+  <header><h2>ESP-IDF · 编译与下载</h2><button data-close="idf-dialog" class="icon-button">×</button></header>
+  <div class="idf-form">
+    <p id="idf-status">请选择乐鑫官方 SDK 与工具目录。</p>
+    <label>ESP-IDF 根目录<input id="idf-sdk" spellcheck="false" placeholder="包含 tools/idf.py"></label>
+    <label>工具目录<input id="idf-tools" spellcheck="false" placeholder="包含 python_env 和 tools"></label>
+    <button id="idf-detect" class="small-button">检测环境与支持的芯片</button>
+    <div class="idf-pair">
+      <label>目标芯片<select id="idf-target"></select></label>
+      <label>固件来源<select id="idf-kind"><option value="firmware">当前项目 · firmware</option><option value="bringup">板卡自检 · 不驱动外设</option></select></label>
+    </div>
+    <p id="idf-build-info"></p>
+    <label>烧录端口<select id="idf-port"></select></label>
+    <label class="idf-check"><input id="idf-monitor" type="checkbox" checked> 下载成功后打开串口监视器（115200）</label>
+    <p>编译会执行项目构建脚本，请使用可信 SDK 和源码。下载将写入引导程序、分区表和应用，可能覆盖现有数据。请先断开串口。</p>
+    <p id="idf-error" role="alert"></p>
+    <div class="idf-pair"><button id="idf-build" class="primary" disabled>编译</button><button id="idf-flash" class="primary" disabled>下载到板卡</button></div>
+  </div>
+</dialog>
+<dialog id="bench-dialog">
+  <header><h2>串口功能验证</h2><button data-close="bench-dialog" class="icon-button">×</button></header>
+  <div class="idf-form">
+    <p>仅向当前实物串口发送一次请求。判定超时 5 秒，结果和日志归档到当前对话。</p>
+    <label>预期芯片<input id="bench-target" placeholder="例如 esp32s3"></label>
+    <button id="bench-self" class="primary">自检固件 · 检查应答、芯片、堆、Flash 和心跳</button>
+    <label>自定义命令（自动换行）<input id="bench-command" placeholder="例如 READ_TEMP"></label>
+    <label>返回行须包含<input id="bench-expected" placeholder="例如 TEMP_OK"></label>
+    <p>仅检查新收到的文本。请确认设备协议和命令影响，回显不计为通过。</p>
+    <button id="bench-match" class="small-button">发送命令并验证</button>
+    <p id="bench-error" role="alert"></p>
+  </div>
+</dialog>
 <dialog id="pcb-dialog">
   <header><h2>PCB 初排与布线</h2><button data-close="pcb-dialog" class="icon-button">×</button></header>
   <form id="pcb-form">

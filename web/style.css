@@ -16,3 +16,21 @@
 .compare-gallery figure{margin:0;overflow:hidden;border-radius:10px;background:#102434;color:#fff}
 .compare-gallery img{width:100%;display:block}
 .compare-gallery figcaption{padding:9px 12px}
+
+#idf-dialog,#bench-dialog{width:min(510px,94vw);overflow:auto;max-height:90vh}
+.idf-form{padding:18px 22px;display:grid;gap:12px;line-height:1.5}
+.idf-form p{margin:0;overflow-wrap:anywhere;font-size:12px;color:#606977}
+.idf-form label:not(.idf-check){display:grid;gap:5px;font-size:12px;min-width:0}
+.idf-form input:not([type=checkbox]),.idf-form select{min-width:0;width:100%;border:1px solid #dce1e7;border-radius:7px;padding:7px;font:inherit;background:white}
+.idf-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.idf-form button{min-height:32px}
+.idf-form button:disabled{opacity:.45;cursor:not-allowed}
+#idf-error,#bench-error{color:#b83232}
+#bench-strip{padding:6px 16px;font-size:11px;background:#f3f7fc;overflow-wrap:anywhere}
+#bench-status{margin-left:10px;color:#225776}
+#bench-status[data-state=passed]{color:#08774a}
+#bench-status[data-state=failed]{color:#b22c22}
+.serial-toolbar{overflow-x:auto;flex-shrink:0;white-space:nowrap}
+.serial-toolbar>*{flex-shrink:0}
+#serial-port{max-width:160px}
+.terminal-panel:has(#bench-strip:not([hidden])):not(.collapsed){height:min(285px,40vh)}

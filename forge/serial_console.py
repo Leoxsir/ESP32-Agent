@@ -1,6 +1,7 @@
 """Explicit user-selected serial connections; no port is opened by enumeration."""
+import json
 import threading
-import time
+from .bench import Bench
 from .projects import Projects, stamp
 
 
@@ -14,7 +15,20 @@ def list_ports():
 
 class SerialConsoles:
     def __init__(self,root):
-        self.projects=Projects(root);self.connections={};self.guard=threading.RLock()
+        self.projects=Projects(root);self.connections={};self.reserved=set();self.guard=threading.RLock()
+
+    def reserve(self,project,port):
+        if not port or port=="SIM0" or port not in [p["device"] for p in list_ports()["ports"]]:
+            raise ValueError("下载需要明确选择已枚举的实物串口")
+        with self.guard:
+            if port in self.reserved or any(not c["stop"].is_set() and
+                    (c["port"]==port or key==project) for key,c in self.connections.items()):
+                raise ValueError("请先断开串口监视器，再进行下载")
+            self.reserved.add(port)
+
+    def release(self,port):
+        with self.guard:
+            self.reserved.discard(port)
 
     def connect(self,project,session_id,port,baud=115200):
         self.projects.conversation(project,session_id)
@@ -27,13 +41,17 @@ class SerialConsoles:
             for key,c in list(self.connections.items()):
                 if c['stop'].is_set():
                     self.connections.pop(key,None)
-            if any(c['port']==port for c in self.connections.values()):
+            if port in self.reserved or any(c['port']==port for c in self.connections.values()):
                 raise ValueError('串口已由其他会话占用')
             if project in self.connections:
                 raise ValueError('请先断开当前项目串口')
-            device=serial.Serial(port,int(baud),timeout=.15,write_timeout=1)
             log=self.projects.archive(project,session_id,'terminal','serial.log','[connect %s @ %s]\n'%(port,baud))
+            device=serial.Serial(port,int(baud),timeout=.15,write_timeout=1)
             connection=dict(project=project,session_id=session_id,port=port,baud=int(baud),device=device,output='',base=0,stop=threading.Event(),log=log,error=None)
+            def archive(report):
+                record=dict(report,port=port,baud=int(baud),log=log.name,time=stamp())
+                self.projects.archive(project,session_id,"outputs","bench.json",json.dumps(record,ensure_ascii=False,indent=2))
+            connection["bench"]=Bench(archive)
             self.connections[project]=connection
             worker=threading.Thread(target=self._read,args=(connection,),daemon=True)
             connection['thread']=worker;worker.start()
@@ -47,9 +65,12 @@ class SerialConsoles:
                 while not c['stop'].is_set():
                     raw=c['device'].read(min(c['device'].in_waiting or 1,4096))
                     if not raw:
+                        with self.guard:
+                            c["bench"].tick()
                         continue
                     text=decoder.decode(raw);log.write(text);log.flush()
                     with self.guard:
+                        c['bench'].feed(text)
                         c['output']+=text
                         if len(c['output'])>100000:
                             count=len(c['output'])-100000;c['output']=c['output'][count:];c['base']+=count
@@ -59,13 +80,28 @@ class SerialConsoles:
             c['stop'].set()
         finally:
             c['device'].close()
+            with self.guard:
+                c["bench"].finish(False,"串口断开")
+
+    def verify(self,project,session,data):
+        with self.guard:
+            c=self.connections.get(project)
+            if not c or c["stop"].is_set() or c["session_id"]!=session or c["port"]!=data.get("port"):
+                raise ValueError("请在当前会话连接目标实物串口")
+            text=c["bench"].begin(data.get("mode"),data.get("target"),data.get("command"),data.get("expected"))
+            try:
+                self.send(project,text)
+            except Exception:
+                c["bench"].finish(False,"发送失败")
+                raise
+            return c["bench"].snapshot()
 
     def snapshot(self,project,after=0):
         with self.guard:
             c=self.connections.get(project)
             if not c:
                 return dict(connected=False,output='',cursor=0)
-            return dict(connected=not c['stop'].is_set(),session_id=c['session_id'],port=c['port'],baud=c['baud'],output=c['output'][max(0,int(after)-c['base']):],cursor=c['base']+len(c['output']),error=c['error'])
+            return dict(connected=not c['stop'].is_set(),session_id=c['session_id'],port=c['port'],baud=c['baud'],output=c['output'][max(0,int(after)-c['base']):],cursor=c['base']+len(c['output']),error=c['error'],bench=c['bench'].snapshot(),connection=c['log'].name)
 
     def send(self,project,text):
         if not isinstance(text,str) or len(text.encode())>4096:

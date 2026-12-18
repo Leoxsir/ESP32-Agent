@@ -15,7 +15,7 @@
 | 对比固件节拍 | 打开 [默认工程](projects/demo/firmware/main/main.c) 和 [环境采集工程](projects/p_20261102_164521_328f11/firmware/main/main.c) | 示例循环延时分别为 1000 ms 和 500 ms，遥测内容为运行时间 |
 | 验证上位机 | 运行 [协议检查](projects/demo/host/check_contract.py) 与 [离线回放](projects/demo/host/monitor.py) | 查看帧类型、序号、时间戳和异常输入处理 |
 
-**当前设计边界**　三次审核后可手动触发嘉立创单页原理图生成、网表回读、有限网名纠错和原理图 DRC。另行授权后可生成[独立 PCB 顶层初排](docs/integrations.md#pcb-placement)，重开核对板框、器件和焊盘。可选[双层自动布线与铺地](docs/integrations.md#pcb-routing)，生成[生产前预审报告](docs/integrations.md#pcb-preflight)，也可[自动比较多组布局与布线](docs/integrations.md#pcb-optimize)。源文件格式与时钟回流检查仍有未通过项，未验证烧录和实物。示例工程中的 [硬件规格](projects/demo/hardware/design_spec.json) 保留待定字段，不能据此投板。
+**当前设计边界**　三次审核后可手动触发嘉立创单页原理图生成、网表回读、有限网名纠错和原理图 DRC。另行授权后可生成[独立 PCB 顶层初排](docs/integrations.md#pcb-placement)，重开核对板框、器件和焊盘。可选[双层自动布线与铺地](docs/integrations.md#pcb-routing)，生成[生产前预审报告](docs/integrations.md#pcb-preflight)，也可[自动比较多组布局与布线](docs/integrations.md#pcb-optimize)。源文件格式与时钟回流检查仍有未通过项。可用[ESP-IDF 编译、下载与串口验证](docs/workbench.md#idf-debug)调试已有板卡，尚未完成实板烧录。示例工程中的 [硬件规格](projects/demo/hardware/design_spec.json) 保留待定字段，不能据此投板。
 
 ## 目标与验收
 
@@ -194,8 +194,8 @@ docs/roadmap.md         下一阶段的落地顺序与验收条件
 ## 当前实现与边界
 
 - 已实现：本地工作台、六角色调度、三种 API 协议适配、每角色模型路由、JSON 动作循环、工具白名单、审核/拒绝/续跑、SQLite 事件、产物归档、跨平台项目执行互斥、终端对话、原生桌面窗口、离线协议检查、串口采集与回放。
-- 示例：ESP-IDF 发送 hello 和 uptime telemetry，上位机命令行具备编解码、异常帧处理和真实串口读取入口。command/ack 状态机、完整 GUI、传感器与引脚选型待实现。
-- 待接入：射频与差分布线、生产验证、真实构建/烧录、JTAG、逻辑分析仪、SCPI、MCP 客户端、知识库检索。
+- 示例：ESP-IDF 发送 hello 和 uptime telemetry，上位机命令行具备编解码、异常帧处理和真实串口读取入口。独立[板卡自检固件](examples/bringup/main/main.c)支持带序号的应答和心跳，传感器命令需项目自行实现。
+- 待接入：射频与差分布线、生产验证、实板烧录验证、JTAG、逻辑分析仪、SCPI、MCP 客户端、知识库检索。
 - 当前角色只生成方案/代码草稿并可写入 `artifacts/` 新文件，不能直接覆盖源代码。下一阶段用独立补丁审查流程接入源码修改。
 - 当前服务限定回环地址与同源请求，适合单人本机使用。白名单命令仍是本机进程，不是 OS 沙箱；只添加你信任的工具和任务。暂不提供多用户、远程访问、费用预算/定价或强实时采样服务。
 
@@ -207,7 +207,7 @@ python3 projects/demo/host/check_contract.py
 python3 projects/demo/host/monitor.py
 ```
 
-测试覆盖完整续跑、审核前不执行命令、拒绝终止、失败阻断下游、崩溃中断、路径与软链接越界、角色权限、互斥执行、模型协议请求/响应。真实 API 尚未使用凭证调用；开发板和 ESP-IDF 工具链尚未连接验证。
+测试覆盖完整续跑、审核前不执行命令、拒绝终止、失败阻断下游、崩溃中断、路径与软链接越界、角色权限、互斥执行、模型协议请求/响应。真实 API 尚未使用凭证调用；已验证 ESP-IDF 原生编译，未对实物板卡执行烧录。
 
 ## 官方接口依据
 
@@ -220,6 +220,8 @@ python3 projects/demo/host/monitor.py
 同步约定见 [AGENTS.md](AGENTS.md)。本机 Codex 通过 GitHub 连接器同步，提交说明中的 `Local-Commit` 对应原始本地提交，发布前逐一比对文件树摘要，克隆仓库不会自动启用后台同步。运行数据、导入资料与打包结果留在本机。遇到远端分叉、验证失败或凭据不可用时暂停推送，保留本地改动。
 
 ### 近期更新
+
+- **2026-12-17**　第十三阶段加入原生 ESP-IDF 编译与串口下载入口、板卡自检固件和实时回包验证。v6.1.1 列出的 11 个 ESP32 目标均已完成自检固件编译和 esptool 镜像检查。工作台用系统伪串口验证应答、遥测、命令匹配和下载失败处理，尚未实板烧录。见[板卡调试指南](docs/workbench.md#idf-debug)。
 
 - **2026-12-17**　第十二阶段增加多方案自动评选。启用「PCB 初排 / 布线」中的自动比较后，最多尝试四组独立工程，保留每组布局、布线、预审和评分。S3 实测四组均为 0 飞线、0 条 PCB DRC 违规。上一阶段基准组得分最高，仍有时钟地铜缺口和格式错误，未放行。120 项离线测试通过。[评选规则与复核方法](docs/integrations.md#pcb-optimize)。
 

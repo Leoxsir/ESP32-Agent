@@ -436,20 +436,130 @@ $('#code-ai-submit').onclick=()=>generateCodeDraft($('#code-instruction').value)
 
 function logFor(map){return map.get(state.project)||'';}
 function appendLog(map,text){map.set(state.project,(logFor(map)+text).slice(-100000));renderTerminal();}
-function renderTerminal(){const serial=state.terminalTab==='serial';$('#terminal-tab').classList.toggle('active',!serial);$('#serial-tab').classList.toggle('active',serial);$('#serial-toolbar').hidden=!serial;$('#terminal-input').placeholder=serial?'发送 UTF-8 文本到所选串口…':'在项目目录运行命令…';$('#terminal-prompt').textContent=serial?'TX':'❯';const output=$('#terminal-output');const bottom=output.scrollHeight-output.scrollTop-output.clientHeight<80;output.textContent=serial?logFor(state.serialLogs):logFor(state.terminalLogs)||'终端就绪。每条命令从项目目录执行，支持停止与日志归档。\n';if(bottom)output.scrollTop=output.scrollHeight;const job=state.terminalJobs.get(state.project);$('#terminal-stop').hidden=serial||!job||job.done;}
+function renderTerminal(){const serial=state.terminalTab==='serial';$('#terminal-tab').classList.toggle('active',!serial);$('#serial-tab').classList.toggle('active',serial);$('#serial-toolbar').hidden=!serial;$('#bench-strip').hidden=!serial||!state.serialConnected;$('#terminal-input').placeholder=serial?'发送 UTF-8 文本到所选串口…':'在项目目录运行命令…';$('#terminal-prompt').textContent=serial?'TX':'❯';const output=$('#terminal-output');const bottom=output.scrollHeight-output.scrollTop-output.clientHeight<80;output.textContent=serial?logFor(state.serialLogs):logFor(state.terminalLogs)||'终端就绪。每条命令从项目目录执行，支持停止与日志归档。\n';if(bottom)output.scrollTop=output.scrollHeight;const job=state.terminalJobs.get(state.project);$('#terminal-stop').hidden=serial||!job||job.done;}
 $('#terminal-tab').onclick=()=>{state.terminalTab='terminal';renderTerminal();};$('#serial-tab').onclick=()=>{state.terminalTab='serial';renderTerminal();};
 $('#terminal-toggle').onclick=()=>{$('.terminal-panel').classList.toggle('collapsed');};$('#terminal-clear').onclick=()=>{(state.terminalTab==='serial'?state.serialLogs:state.terminalLogs).set(state.project,'');renderTerminal();};
 async function executeTerminal(){const input=$('#terminal-input');const command=input.value;if(!command.trim())return;input.value='';clearError();if(state.terminalTab==='serial'){await sendSerial(command);return;}if(command.trim()==='clear'){state.terminalLogs.set(state.project,'');renderTerminal();return;}appendLog(state.terminalLogs,'\n❯ '+command+'\n');const project=state.project;const job=await api(projectURL('terminal'),{session_id:state.conversation.id,command});state.terminalJobs.set(project,{id:job.id,cursor:0,done:false});await pollTerminal();renderTerminal();}
 $('#terminal-input').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();executeTerminal().catch(showError);}};$('#terminal-run').onclick=()=>executeTerminal().catch(showError);
 $('#terminal-stop').onclick=()=>{const job=state.terminalJobs.get(state.project);if(job)api('/api/terminal/'+job.id+'/stop',{}).catch(showError);};
-async function pollTerminal(){const job=state.terminalJobs.get(state.project);if(!job||job.done)return;const project=state.project;const result=await api('/api/terminal/'+job.id+'?after='+job.cursor);job.cursor=result.cursor;const text=(state.terminalLogs.get(project)||'')+result.output;if(result.status!=='running'){job.done=true;state.terminalLogs.set(project,text+'\n[进程退出 '+result.exit_code+']\n');refreshAttachments().catch(showError);}else state.terminalLogs.set(project,text);if(project===state.project)renderTerminal();}
+async function pollTerminal(){const job=state.terminalJobs.get(state.project);if(!job||job.done)return;const project=state.project;const cursor=job.cursor;const result=await api('/api/terminal/'+job.id+'?after='+cursor);if(job.done||job.cursor!==cursor)return;job.cursor=result.cursor;const text=(state.terminalLogs.get(project)||'')+result.output;if(result.status!=='running'){job.done=true;state.terminalLogs.set(project,text+'\n[任务 '+result.status+' · 退出码 '+result.exit_code+']\n');if(job.idf)idfCompleted(project,result);refreshAttachments().catch(showError);}else state.terminalLogs.set(project,text);if(project===state.project)renderTerminal();}
 async function refreshPorts(){const result=await api('/api/serial/ports');const select=$('#serial-port'),old=select.value;select.replaceChildren();const virtual=node('option','SIM0 · 模拟串口');virtual.value='SIM0';select.append(virtual);for(const port of result.ports){const o=node('option',port.device+' · '+port.description);o.value=port.device;select.append(o);}if([...select.options].some(o=>o.value===old))select.value=old;select.title=result.available?'系统实际串口；打开端口可能触发设备复位':result.message;}
 $('#serial-refresh').onclick=()=>refreshPorts().catch(showError);
 $('#serial-connect').onclick=async()=>{try{const port=$('#serial-port').value;if(port==='SIM0'){state.virtualConnected=!state.virtualConnected;$('#serial-connect').textContent=state.virtualConnected?'断开':'连接';$('#serial-note').textContent=state.virtualConnected?'已连接模拟端口':'未连接';if(state.virtualConnected)appendLog(state.serialLogs,'[SIM0 已连接，点击右侧运行开始接收]\n');}else if(state.serialConnected){await api(projectURL('serial'),{action:'disconnect'});state.serialConnected=false;$('#serial-port').disabled=false;$('#serial-connect').textContent='连接';$('#serial-note').textContent='未连接';}else{await api(projectURL('serial'),{action:'connect',session_id:state.conversation.id,port,baud:Number($('#serial-baud').value)});state.serialConnected=true;$('#serial-port').disabled=true;state.serialCursor.set(state.project,0);$('#serial-connect').textContent='断开';$('#serial-note').textContent='已连接 '+port;}state.terminalTab='serial';renderTerminal();}catch(error){showError(error);}};
 $('#serial-port').onchange=()=>{if(state.serialConnected){$('#serial-note').textContent='已有实物串口连接，请先断开';}else{$('#serial-connect').textContent=$('#serial-port').value==='SIM0'&&state.virtualConnected?'断开':'连接';$('#serial-note').textContent=$('#serial-port').value==='SIM0'&&state.virtualConnected?'已连接模拟端口':'未连接';}};
 async function sendSerial(text){if($('#serial-port').value==='SIM0'){if(!state.virtualConnected)throw new Error('请先连接 SIM0');appendLog(state.serialLogs,'[SIM TX] '+text+'\n');try{const command=JSON.parse(text);appendLog(state.serialLogs,'[SIM RX] '+JSON.stringify({version:1,type:'ack',seq:Math.floor(bench.elapsed/1000)+1,timestamp_ms:Math.round(bench.elapsed),payload:{reply_to:command.seq??null,simulated:true}})+'\n');}catch(_){appendLog(state.serialLogs,'[SIM RX] '+text+'\n');}}else await api(projectURL('serial'),{action:'send',text:text+'\n'});}
-async function pollSerial(){if(!state.project)return;const project=state.project;const result=await api(projectURL('serial')+'?after='+(state.serialCursor.get(project)||0));if(project!==state.project)return;state.serialCursor.set(project,result.cursor);if(result.output)appendLog(state.serialLogs,result.output);if(result.connected){$('#serial-port').value=result.port;$('#serial-port').disabled=true;}else{$('#serial-port').disabled=false;}if($('#serial-port').value!=='SIM0'){state.serialConnected=result.connected;$('#serial-connect').textContent=result.connected?'断开':'连接';$('#serial-note').textContent=result.error|| (result.connected?'已连接 '+result.port:'未连接');}}
-
+const idfBuilds=new Map(),lastConnections=new Map();
+let sdkInfo=null;
+function idfState(){
+  const build=idfBuilds.get(state.project),target=$('#idf-target').value,kind=$('#idf-kind').value;
+  const match=build&&build.target===target&&build.kind===kind;
+  const busy=state.terminalJobs.get(state.project);
+  $('#idf-status').textContent=sdkInfo?sdkInfo.version+' · '+sdkInfo.targets.length+' 个目标 · '+state.project:'请先检测 SDK 和工具目录。';
+  $('#idf-build').disabled=!sdkInfo||!target||Boolean(busy&&!busy.done);
+  $('#idf-flash').disabled=$('#idf-build').disabled||!match||!$('#idf-port').value||state.serialConnected;
+  $('#idf-build-info').textContent=match?'已编译 '+build.target+' · '+Object.keys(build.files).length+' 个镜像 · '+build.path:'下载前请编译当前目标。自检固件使用默认控制台，串口参数 115200。';
+}
+async function idfOpen(){
+  const id=state.project;
+  const [paths,ports]=await Promise.all([api('/api/idf'),api('/api/serial/ports')]);
+  if(id!==state.project)return;
+  $('#idf-error').textContent='';
+  $('#idf-sdk').value=paths.sdk;$('#idf-tools').value=paths.tools;
+  const port=$('#idf-port');port.replaceChildren(new Option('请选择已确认的板卡端口',''));
+  for(const p of ports.ports)port.add(new Option(p.device+' · '+p.description,p.device));
+  const b=idfBuilds.get(id);
+  if(b){$('#idf-kind').value=b.kind;$('#idf-target').value=b.target;}
+  idfState();modal('idf-dialog');
+}
+$('#idf-open').onclick=()=>idfOpen().catch(showError);
+for(const el of ['#idf-sdk','#idf-tools'])$(el).oninput=()=>{sdkInfo=null;idfState();};
+for(const el of ['#idf-port','#idf-target','#idf-kind'])$(el).onchange=idfState;
+$('#idf-detect').onclick=async()=>{
+  const button=$('#idf-detect');button.disabled=true;
+  sdkInfo=null;idfState();$('#idf-error').textContent='';$('#idf-status').textContent='正在检测原生工具链…';
+  const sdk=$('#idf-sdk').value,tools=$('#idf-tools').value;
+  try{
+    const result=await api(projectURL('idf'),{action:'detect',sdk,tools});
+    if(sdk!==$('#idf-sdk').value||tools!==$('#idf-tools').value)return;
+    sdkInfo=result;
+    const target=$('#idf-target');
+    target.replaceChildren(new Option('请选择目标芯片',''));
+    for(const name of result.targets)target.add(new Option(name,name));
+    target.value=idfBuilds.get(state.project)?.target||'';
+  }catch(error){$('#idf-error').textContent=error.message;}
+  finally{button.disabled=false;idfState();}
+};
+async function idfRun(action){
+  const project=state.project,session_id=state.conversation.id;
+  const kind=$('#idf-kind').value,target=$('#idf-target').value,port=$('#idf-port').value;
+  if(kind==='firmware'&&(state.code?.dirty||[...state.codeCache].some(([k,v])=>k.startsWith(project+':')&&v.dirty)))throw Error('请先保存固件编辑器中的修改。');
+  const build=idfBuilds.get(project);
+  if(action==='flash'&&!confirm('确认写入 '+target+' · '+port+'？\n固件来源为 '+(kind==='bringup'?'板卡自检':'当前项目')+'。请核对实际芯片和端口，现有固件和分区数据可能被覆盖。'))return;
+  const job=await api(projectURL('idf'),{action,session_id,kind,target,port,confirm:build?.id,monitor:$('#idf-monitor').checked,baud:115200});
+  if(action==='build')idfBuilds.delete(project);
+  state.terminalJobs.set(project,{id:job.id,cursor:0,done:false,idf:true});
+  $('#idf-dialog').close();
+  state.terminalTab='terminal';$('.terminal-panel').classList.remove('collapsed');
+  appendLog(state.terminalLogs,'\n❯ '+job.command+'\n');
+  await pollTerminal();
+}
+for(const action of ['build','flash'])$('#idf-'+action).onclick=()=>idfRun(action).catch(error=>{$('#idf-error').textContent=error.message;});
+function idfCompleted(project,job){
+  const result=job.result;
+  if(!result?.ok)return;
+  if(result.action==='build')idfBuilds.set(project,result);
+  if(state.project!==project)return;
+  if(result.action==='build')appendLog(state.terminalLogs,'[编译成功] '+result.target+' · '+result.path+'\n');
+  if(result.monitor_error)appendLog(state.terminalLogs,'[下载成功，串口未连接] '+result.monitor_error+'\n');
+  if(result.monitor){
+    state.terminalTab='serial';state.virtualConnected=false;state.serialCursor.set(project,0);
+    $('#serial-baud').value='115200';refreshPorts().catch(showError);
+  }
+  idfState();
+}
+$('#bench-open').onclick=()=>{
+  $('#bench-target').value=idfBuilds.get(state.project)?.target||$('#idf-target').value;
+  $('#bench-error').textContent='';modal('bench-dialog');
+};
+async function verifySerial(mode){
+  const port=$('#serial-port').value;
+  if(!state.serialConnected||port==='SIM0')throw Error('请连接实物串口。');
+  await api(projectURL('serial'),{action:'verify',mode,port,session_id:state.conversation.id,
+    target:$('#bench-target').value.trim().toLowerCase().replaceAll('-',''),
+    command:$('#bench-command').value,expected:$('#bench-expected').value});
+  $('#bench-dialog').close();await pollSerial();
+}
+for(const [id,mode] of [['self','selftest'],['match','match']])$('#bench-'+id).onclick=()=>verifySerial(mode).catch(e=>{$('#bench-error').textContent=e.message;});
+async function pollSerial(){
+  if(!state.project)return;
+  const project=state.project;
+  const result=await api(projectURL('serial')+'?after='+(state.serialCursor.get(project)||0));
+  if(project!==state.project)return;
+  if(result.connection&&lastConnections.get(project)!==result.connection){
+    lastConnections.set(project,result.connection);
+    if(state.serialCursor.get(project)){state.serialCursor.set(project,0);return;}
+    state.serialLogs.set(project,'[实物串口 '+result.port+']\n');
+  }
+  state.serialCursor.set(project,result.cursor);
+  if(result.output)appendLog(state.serialLogs,result.output);
+  const select=$('#serial-port');
+  select.disabled=result.connected;$('#serial-baud').disabled=result.connected;
+  state.serialConnected=result.connected;
+  if(result.connected){
+    if(![...select.options].some(o=>o.value===result.port))select.add(new Option(result.port,result.port));
+    select.value=result.port;$('#serial-baud').value=String(result.baud);
+  }
+  if(select.value!=='SIM0'){
+    $('#serial-connect').textContent=result.connected?'断开':'连接';
+    $('#serial-note').textContent=result.error||(result.connected?'已连接 '+result.port:'未连接');
+  }
+  const b=result.bench,s=b?.sample,t=b?.test;
+  $('#bench-open').disabled=!result.connected||t?.status==='running'||result.session_id!==state.conversation?.id;
+  $('#bench-strip').hidden=state.terminalTab!=='serial'||!result.connected;
+  $('#bench-live').textContent=s?s.target+' · '+(s.uptime_ms/1000).toFixed(1)+' s · 堆 '+s.heap_bytes+' B · Flash '+s.flash_bytes+' B'+(b.stale?' · 遥测超时':''):'可发送命令或启动功能验证';
+  $('#bench-status').dataset.state=t?.status||'';
+  $('#bench-status').textContent=t?({running:'验证中',passed:'通过',failed:'失败'}[t.status]+' '+(t.reason||'')):'';
+}
 const bench=new FunctionalBench(text=>{if(state.project&&state.virtualConnected)appendLog(state.serialLogs,text);});
 async function loadDesign(){if(!state.project)return;const project=state.project;const data=await api(projectURL('design'));if(project!==state.project)return;const changed=!state.design||state.design.chip!==data.chip||state.design.run_id!==data.run_id||state.design.approved!==data.approved;state.design=data;if(changed){bench.setDesign(data);$('#sim-run').textContent='▶ 运行';}$('#sim-chip').textContent=data.chip;$('#sim-source').textContent=data.approved?'已确认引脚 · 虚拟外设试验台':'演示连接 · 尚无已确认引脚';}
 $('#sim-run').onclick=()=>{bench.running=!bench.running;$('#sim-run').textContent=bench.running?'Ⅱ 暂停':'▶ 运行';};

@@ -13,12 +13,14 @@ from .chat import ChatSession
 from .projects import Projects, now
 from .editor import Editor
 from .terminal import Terminals
+from .idf import NativeIDF
 from .serial_console import SerialConsoles, list_ports
 
 
 def create_server(root, port=8765):
     engine=Engine(root);projects=Projects(engine.root);editor=Editor(engine.root)
     terminals=Terminals(engine.root);serials=SerialConsoles(engine.root)
+    native=NativeIDF(engine.root,terminals,serials)
     # Migrate pre-0.4 sessions into individual folders; preserve the original index first.
     for file in (engine.root/'.forge/chats').glob('*.json'):
         try:
@@ -125,6 +127,8 @@ def create_server(root, port=8765):
                     self.send_data(public_settings(engine.root))
                 elif url.path=='/api/projects':
                     self.send_data(projects.list())
+                elif url.path=='/api/idf':
+                    self.send_data(native.paths())
                 elif url.path=='/api/serial/ports':
                     self.send_data(list_ports())
                 elif len(parts)>=4 and parts[:2]==['api','projects']:
@@ -212,10 +216,17 @@ def create_server(root, port=8765):
                         finally:
                             with guard:
                                 jobs.discard('code')
+                    elif action=='idf':
+                        if data.get('action')=='detect':
+                            self.send_data(native.detect(data))
+                        else:
+                            self.send_data(native.start(project,session_id,data))
                     elif action=='terminal':
                         self.send_data(terminals.start(project,session_id,data.get('command')))
                     elif action=='serial':
-                        if data.get('action')=='connect':
+                        if data.get('action')=='verify':
+                            self.send_data(serials.verify(project,session_id,data))
+                        elif data.get('action')=='connect':
                             self.send_data(serials.connect(project,session_id,data.get('port'),data.get('baud',115200)))
                         elif data.get('action')=='disconnect':
                             serials.disconnect(project);self.send_data({'ok':True})

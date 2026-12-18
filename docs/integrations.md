@@ -1,5 +1,7 @@
 # 工具接入指南
 
+桌面端可直接使用[乐鑫 ESP-IDF 编译、下载和板卡验证](workbench.md#idf-debug)。下方命令工具用于 Agent 审核工作流，配置互相独立。
+
 ## 命令工具：从真实构建接入
 
 `config/tools.json` 是可信的本地配置，模型不能修改。为任务定义 argv 数组、项目内 cwd、timeout 与 scope，模型只能通过名字调用。

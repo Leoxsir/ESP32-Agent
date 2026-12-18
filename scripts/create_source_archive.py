@@ -13,7 +13,7 @@ def create_archive():
     release.mkdir(exist_ok=True)
     output = release / ("HardwareAgentForge-%s-source.zip" % VERSION)
     directories = ("forge", "config", "workflows", "web", "projects/demo", "packaging", "scripts", "tests", "docs", "skills", ".github/workflows")
-    explicit = ("README.md", "pyproject.toml", "Dockerfile", "compose.yaml", ".dockerignore", ".gitignore", ".env.example")
+    explicit = ("examples/bringup/CMakeLists.txt","examples/bringup/main/CMakeLists.txt","examples/bringup/main/main.c","README.md", "pyproject.toml", "Dockerfile", "compose.yaml", ".dockerignore", ".gitignore", ".env.example")
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
         for name in explicit:
             archive.write(ROOT / name, "HardwareAgentForge/" + name)
