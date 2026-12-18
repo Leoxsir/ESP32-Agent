@@ -54,18 +54,20 @@
 </aside>
 </div>
 <dialog id="pcb-dialog">
-  <header><h2>PCB 顶层初排</h2><button data-close="pcb-dialog" class="icon-button">×</button></header>
+  <header><h2>PCB 初排与布线</h2><button data-close="pcb-dialog" class="icon-button">×</button></header>
   <form id="pcb-form">
     <p id="pcb-version"></p>
-    <p>首次执行将查询器件库，在嘉立创新建独立工程并重新绘制原理图。相同参数只显示存档。不会布线或生成生产文件。</p>
+    <p>首次执行将查询器件库，在嘉立创新建独立工程并重新绘制原理图。相同参数只显示存档。默认仅初排，不生成生产文件。</p>
     <label>板宽 mm <input id="pcb-width" type="number" min="0.01" max="500" step="any" required placeholder="例如 40"></label>
     <label>板高 mm <input id="pcb-height" type="number" min="0.01" max="500" step="any" required placeholder="例如 30"></label>
     <label>可选约束 JSON（左下角为原点，单位 mm）
       <textarea id="pcb-options" rows="4" placeholder='{"fixed":{"J1":[20,2.7]},"near":{"C4":["U1","2"]},"keepouts":[[0,25,10,5]]}'></textarea>
     </label>
     <p>禁布区按 [左下角 x, y, 宽, 高] 填写，仅约束摆件，不限制铺铜和走线。射频和模组方案须提供禁布区。</p>
+    <label><input type="checkbox" id="pcb-route"> 同时授权在新工程中自动布线和双层铺地</label>
+    <p>实验功能。仅适用单一地网络、无射频和 USB 的裸片方案。含摆件禁区时不执行。须人工复核线宽、回流、时序和封装。</p>
     <p role="alert" id="pcb-error"></p>
-    <button type="submit" class="primary">授权独立初排 / 查看存档</button>
+    <button type="submit" class="primary">按所选范围生成 / 查看存档</button>
   </form>
 </dialog>
 <dialog id="eda-dialog">

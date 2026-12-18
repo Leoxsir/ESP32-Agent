@@ -5,7 +5,9 @@ const state = {projects:[], project:null, conversation:null, run:null, events:[]
   terminalJobs:new Map(), terminalLogs:new Map(), serialLogs:new Map(), serialCursor:new Map(),
   terminalTab:'terminal', virtualConnected:false, serialConnected:false, pollBusy:false, design:null};
 const statusNames = {ready:'待执行',running:'执行中',waiting_approval:'等待确认',completed:'已完成',failed:'失败',rejected:'已拒绝'};
-const eventNames = {'eda.started':'开始生成原理图','eda.finished':'已生成原理图与核对报告','eda.failed':'原理图生成失败','run.created':'已建立工作流','step.started':'开始阶段','model.response':'模型回复已返回',
+const eventNames = {'route.started':'开始独立布线','route.finished':'已保存布线检查报告','route.failed':'自动布线中断',
+  'pcb.started':'开始 PCB 初排','pcb.finished':'已保存 PCB 初排报告','pcb.failed':'PCB 初排中断',
+  'eda.started':'开始生成原理图','eda.finished':'已生成原理图与核对报告','eda.failed':'原理图生成失败','run.created':'已建立工作流','step.started':'开始阶段','model.response':'模型回复已返回',
   'model.summary':'阶段摘要','tool.result':'工具执行','step.completed':'阶段产物已归档','approval.requested':'等待你的确认',
   'approval.granted':'已确认，继续执行','approval.rejected':'本次运行已拒绝','run.completed':'工作流结束',
   'context.reduced':'已缩短资料摘录，原文保留在工具记录中','model.retry':'重试当前模型请求','run.failed':'执行失败','design.revised':'按修改意见重新生成'};
@@ -149,7 +151,7 @@ function renderRun(run,feedback,revisionStage){
       const draw=node('button','生成 / 查看原理图','small-button primary');
       draw.disabled=state.busy;
       draw.onclick=()=>drawProject(run).catch(showError);
-      const pcb=node('button','PCB 初排','small-button');
+      const pcb=node('button','PCB 初排 / 布线','small-button');
       pcb.disabled=state.busy;
       pcb.onclick=()=>openPcb(run);
       card.append(draw,pcb);
@@ -174,30 +176,39 @@ function openPcb(run){
     }
     board.width_mm=$('#pcb-width').valueAsNumber;
     board.height_mm=$('#pcb-height').valueAsNumber;
+    const route=$('#pcb-route').checked;
+    if(route&&board.keepouts?.length){$('#pcb-error').textContent='含摆件禁区时只能初排。';return;}
     $('#pcb-dialog').close();
-    placeBoard(run,board).catch(showError);
+    placeBoard(run,board,route).catch(showError);
   };
   modal('pcb-dialog');
 }
-async function placeBoard(run,board){
+async function placeBoard(run,board,route){
   if(state.busy||state.run?.id!==run.id||state.project!==run.project||state.run.revision!==run.revision)return;
-  clearError();setBusy(true,'正在创建独立工程，重开 PCB 核对布局，请勿关闭嘉立创…');
+  clearError();setBusy(true,route?'正在独立工程中初排、布线和复查，请勿关闭嘉立创…':'正在创建独立工程，重开 PCB 核对布局，请勿关闭嘉立创…');
   try{
-    const r=await api('/api/runs/'+run.id+'/pcb',{project:run.project,revision:run.revision,board});
+    const r=await api('/api/runs/'+run.id+(route?'/route':'/pcb'),{project:run.project,revision:run.revision,board});
     if(state.project!==run.project||state.run?.id!==run.id)return;
-    const response=await fetch(projectURL('download')+'?path='+encodeURIComponent(r.directory+'/board.svg'),{headers:{'X-Forge-Token':token}});
+    const response=await fetch(projectURL('download')+'?path='+encodeURIComponent(r.directory+(route?'/routing.svg':'/board.svg')),{headers:{'X-Forge-Token':token}});
     if(!response.ok)throw new Error('请在项目中查看 '+r.directory);
-    const image=node('img');image.alt='按回读焊盘和封装包络绘制的布局示意';
+    const image=node('img');image.alt=route?'回读走线示意 · 红色顶层，蓝色底层，铺铜隐藏':'按回读焊盘和封装包络绘制的布局示意';
     const url=URL.createObjectURL(new Blob([await response.arrayBuffer()],{type:'image/svg+xml'}));
     image.src=url;image.className='board-preview';
     $('#document-dialog').addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
-    $('#document-title').textContent='PCB 初排存档 · 未布线，禁止投板';
+    $('#document-title').textContent=route?'自动布线存档 · 禁止投板':'PCB 初排存档 · 未布线，禁止投板';
     const body=$('#document-body');
     body.replaceChildren(node('p',board.width_mm+' × '+board.height_mm+' mm · 重开核对 '+r.components+' 个器件、'+r.pads+' 个焊盘 · 飞线 '+(r.ratlines??'未知')),
       node('p','PCB DRC '+r.drc+' · '+(r.violations??'未知')+' 条记录 '+JSON.stringify(r.rules)),
       node('p','源文件格式'+(r.format_ok?'通过':'未通过')+' · '+JSON.stringify(r.format_summary.byCode||{})),
       node('p',r.manifest),image,node('p',image.alt));
-    for(const file of ['board.svg','board.json','placement.json','pcb-report.json','pcb-pads.json','pcb-drc.json','pcb-format.json']){
+    const files=['board.svg','board.json','placement.json'];
+    if(route){
+      body.prepend(node('p',r.segments+' 段走线 · '+r.vias+' 个过孔 · '+r.fills+' 个铺铜区域 · '+(r.routed?'布线检查通过':'布线检查未通过')));
+      const labels={connected:'飞线',drc:'规则',ground_planes:'铺地',clock_top:'时钟层',traces:'走线',persisted:'落盘',original_vias:'原过孔网络'};
+      body.append(node('p',Object.entries(r.checks).map(([k,v])=>(labels[k]||k)+(v?' ✓':' ×')).join(' · ')));
+      files.push('routing.svg','route-report.json','route-drc.json','route-format.json','format-audit.json','net-lengths.json','routing-settings.json','routed-pads.json','copper.json');
+    }else files.push('pcb-report.json','pcb-pads.json','pcb-drc.json','pcb-format.json');
+    for(const file of files){
       const b=node('button','下载 '+file,'small-button');
       b.onclick=()=>downloadFile({path:r.directory+'/'+file,name:file}).catch(showError);body.append(b);
     }

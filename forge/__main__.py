@@ -20,10 +20,10 @@ def main():
     chat.add_argument("--provider", default="mock")
     chat.add_argument("--project", default="demo")
     eda = sub.add_parser("eda", help="嘉立创专业版连接与工程检查")
-    eda.add_argument("action", choices=["doctor", "list", "inspect", "draw", "pcb"])
-    eda.add_argument("path", nargs="?", help="inspect 使用相对路径，draw / pcb 使用运行 ID")
-    eda.add_argument("--revision", type=int, help="draw / pcb 必填，指定已审核的版本号")
-    eda.add_argument("--board", help="pcb 必填，板框与初排约束 JSON")
+    eda.add_argument("action", choices=["doctor", "list", "inspect", "draw", "pcb", "route"])
+    eda.add_argument("path", nargs="?", help="inspect 使用相对路径，draw / pcb / route 使用运行 ID")
+    eda.add_argument("--revision", type=int, help="draw / pcb / route 必填，指定已审核的版本号")
+    eda.add_argument("--board", help="pcb / route 必填，板框与初排约束 JSON")
     eda.add_argument("--project", default="demo")
     sub.add_parser("desktop", help="启动独立桌面窗口")
     config = sub.add_parser("configure", help="交互配置模型与 API Key")
@@ -48,22 +48,27 @@ def main():
         from .projects import Projects
         from .drawing import draw
         from .pcb import create
-        if args.action == "pcb" and not args.board:
+        if args.action in ("pcb", "route") and not args.board:
             parser.error("请用 --board 指定板框与约束")
-        if (args.action in ("inspect", "draw", "pcb")) != bool(args.path):
-            parser.error("inspect 需要工程相对路径，draw / pcb 需要运行 ID")
-        if args.action in ("draw", "pcb") and args.revision is None:
+        if (args.action in ("inspect", "draw", "pcb", "route")) != bool(args.path):
+            parser.error("inspect 需要工程相对路径，draw / pcb / route 需要运行 ID")
+        if args.action in ("draw", "pcb", "route") and args.revision is None:
             parser.error("请用 --revision 指定审核版本号")
         try:
             project = Projects(args.root).path(args.project)
-            result = {"pcb": lambda: create(Engine(args.root), args.project, args.path, args.revision, json.loads(args.board)),
+            def board():
+                return create(Engine(args.root), args.project, args.path, args.revision,
+                              json.loads(args.board), route=args.action=="route")
+            result = {"pcb": board, "route": board,
                       "draw": lambda: draw(Engine(args.root), args.project, args.path, args.revision),
                       "doctor": client.doctor, "list": lambda: client.projects(project),
                       "inspect": lambda: client.inspect(project, args.path)}[args.action]()
         except (ValueError, OSError, RuntimeError) as exc:
             parser.exit(1, str(exc) + "\n")
         print(json.dumps(result, ensure_ascii=False, indent=2))
-        if args.action == "pcb" and (not result["format_ok"] or result["drc"] != "passed" or result["violations"] != 0):
+        if args.action in ("pcb", "route") and (not result["format_ok"] or result["drc"] != "passed" or result["violations"] != 0):
+            raise SystemExit(1)
+        if args.action == "route" and not result["routed"]:
             raise SystemExit(1)
         if args.action == "draw":
             overlap = result.get("overlap", {})

@@ -125,7 +125,7 @@ def generate(circuit, out, config):
                 rules=dict(Counter(i.get("errorType","?") for i in drc["violations"])),config=config)
 
 
-def create(engine, project, run_id, revision, config):
+def create(engine, project, run_id, revision, config, *, route=False):
     if not re.fullmatch("[a-f0-9]{12}",run_id) or type(revision) is not int:
         raise ValueError("无效运行或版本")
     validate_config(config)
@@ -137,21 +137,27 @@ def create(engine, project, run_id, revision, config):
         if (not pins["mcu"]["bare_chip"] or "rf" in pins["mcu"]["required_blocks"]) and not config.get("keepouts"):
             raise ValueError("模组或射频方案须先按参考设计提供禁布区")
         circuit = sheet.reviewed(results["circuit"]["deliverable"],pins)
-        relative = f"artifacts/{run_id}/pcb-{revision}-{digest(config)[:12]}"
+        action = "route" if route else "pcb"
+        builder = generate
+        if route:
+            from .routing import generate as builder
+            if not pins["mcu"]["bare_chip"] or set(pins["mcu"]["required_blocks"]) & {"rf","usb"}:
+                raise ValueError("模组、射频和 USB 需单独约束，请保留初排")
+        relative = f"artifacts/{run_id}/{action}-{revision}-{digest(config)[:12]}"
         out = projects.inside(project,relative)
-        report = out/"pcb-report.json"
+        report = out/f"{action}-report.json"
         if report.is_file():
             return json.loads(report.read_text(encoding="utf-8"))
         if (out/"created.json").exists():
             raise ValueError(f"已有未完成的独立工程，请核对 {relative}/created.json，未重复创建")
         out.mkdir(parents=True,exist_ok=True)
-        engine.store.event(run_id,"pcb.started",dict(revision=revision,directory=relative))
+        engine.store.event(run_id,f"{action}.started",dict(revision=revision,directory=relative))
         try:
-            result = generate(circuit,out,config)
+            result = builder(circuit,out,config)
             result.update(revision=revision,directory=relative)
             write_json(report,result)
-            engine.store.event(run_id,"pcb.finished",dict(directory=relative,ratlines=result["ratlines"]))
+            engine.store.event(run_id,f"{action}.finished",dict(directory=relative,ratlines=result["ratlines"]))
             return result
         except Exception as exc:
-            engine.store.event(run_id,"pcb.failed",dict(directory=relative,error=str(exc)))
+            engine.store.event(run_id,f"{action}.failed",dict(directory=relative,error=str(exc)))
             raise

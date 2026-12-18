@@ -28,3 +28,30 @@ def render(config, plan, parts):
         size=min(25, 2*a/(.75*len(ref)),b)
         lines.append(f'<text x="{x}" y="{y+size*.33}" text-anchor="middle" font-family="Helvetica,sans-serif" font-weight="bold" font-size="{size}" fill="white" stroke="#102931" stroke-width="5" paint-order="stroke">{escape(ref)}</text></g>')
     return "\n".join(lines+["</svg>"])
+
+
+def traces(config, copper, parts):
+    """Top view, both routing layers. Omit pours so tracks remain visible."""
+    w,h = validate_config(config)
+    lines = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="1800" height="{round(1800*h/w)}">',
+             f'<rect width="{w}" height="{h}" fill="#0a2330"/>',
+             f'<g transform="translate(0 {h}) scale(1 -1)" stroke-linecap="round">']
+    for layer,color in ((2,"#4ab7fd"),(1,"#f67961")):
+        for s in copper["lines"]:
+            if s["layer"] == layer:
+                lines.append(f'<path d="M{s["x"]} {s["y"]} L{s["endX"]} {s["endY"]}" '
+                             f'stroke="{color}" stroke-width="{s["width"]}"><title>{escape(s["net"])}</title></path>')
+    for p in parts:
+        for pad in p["pads"]:
+            x,y = pad["x"],pad["y"]
+            shape = pad["shape"]
+            a,b = shape[1:3] if len(shape)>=3 and all(isinstance(v,(float,int)) for v in shape[1:3]) else (10,10)
+            radius = min(a,b)/2 if shape[0] in ("ELLIPSE","OVAL") else 1
+            lines.append(f'<rect x="{x-a/2}" y="{y-b/2}" width="{a}" height="{b}" rx="{radius}" '
+                         f'transform="rotate({pad["angle"]} {x} {y})" fill="#f5cf84">'
+                         f'<title>{escape(p["ref"])} · {escape(str(pad["number"]))} {escape(pad["net"] or "")}</title></rect>')
+    for via in copper["vias"]:
+        x,y=via["x"],via["y"]
+        lines.append(f'<circle cx="{x}" cy="{y}" r="{via["diameter"]/2}" fill="#ade3d5"/>')
+        lines.append(f'<circle cx="{x}" cy="{y}" r="{via["hole"]/2}" fill="#0a2330"/>')
+    return "\n".join(lines+["</g></svg>"])
