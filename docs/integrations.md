@@ -27,19 +27,35 @@
 - 独立上位机：`python3 projects/demo/host/monitor.py` 默认回放；加 `--port /dev/cu.xxx` 后直接读取实物串口。这条手工 CLI 不经过 Agent 审核，应由使用者主动运行。
 - 下阶段设备会话管理：一个端口一个 owner、按 LF 分帧、版本握手、命令超时、reply_to 关联、断线重连、原始日志存储、设备身份与固件版本绑定。高频数据采集应在独立服务中进行，模型只消费窗口统计、触发事件和摘要。
 
-## EDA：嘉立创专业版 / KiCad
+## 嘉立创 EDA 专业版工程检查
 
-当前未自动安装或调用 EDA，也没有生成原理图或 PCB。建议 EDA 插件定义以下接口：
+Forge 可以通过专业版内置 CLI 检查连接，并在隐藏副本中读取板卡名称、原理图与 PCB 是否存在。此入口独立于设计审核，不会批准设计、自动绘图、导出网表或运行 ERC/DRC。
 
-| 接口 | 输入 | 完成证据 |
-|---|---|---|
-| `eda.doctor` | 客户端与项目位置 | connected、版本、会话 |
-| `eda.inspect` | session、文档/器件查询 | 动态 API 签名、实际库条目 |
-| `eda.apply_patch` | 备份路径、操作草稿 | 项目副本、变更记录 |
-| `eda.check` | session、检查类型 | ERC/DRC 明细、passed |
-| `eda.export` | 项目、明确输出目录 | BOM、网表、Gerber、钻孔和 hash |
+### 工作台
 
-嘉立创接入遵循已有 `esp32-hardware-design` 技能：先确认 connected=true，通过环境适配器动态查询签名，单写入者，改工程前备份，检查内部 passed，设计结论以文件和真实返回值判定。技能中提及的 `tools/eda.py` 不在本骨架中，必须先移植真实适配器，不能直接复制命令并声称可用。KiCad CLI 接入同理，按实际安装版本查询能力。
+1. 启动本机嘉立创 EDA 专业版。Forge 从 PATH 或用户目录下的 `.local/bin` 查找 `lceda-pro` 和 `easyeda-pro`。也可在启动 Forge 的环境中设置 `FORGE_EDA_CLI` 为客户端可执行文件绝对路径。
+2. 在 Forge 选择项目，点击左侧「嘉立创 EDA → 检测连接」。确认版本与当前运行模式。Forge 不会切换客户端模式。
+3. 点击「打开工程目录」，将可信工程复制到当前项目的 `hardware/eda/`。单文件使用 .eprj 或 .eprj2。文件夹工程请保留完整目录，例如 `hardware/eda/温控板/温控板.eprj3` 及其同级文档，不使用符号链接。
+4. 刷新列表，选择工程，点击「检查工程副本」。在对话中核对工程名称和板卡信息。结果自动随对话归档。没有真实工程时列表为空。
+
+### 命令入口
+
+在 Forge 的对话框中使用 `/eda doctor`、`/eda list`、`/eda inspect 温控板/温控板.eprj3`。路径相对于当前项目的 hardware/eda，带空格的对话参数无需引号。独立命令行默认使用 demo，可加 `--project 项目ID`。
+
+```bash
+python3 -m forge eda doctor
+python3 -m forge eda list
+python3 -m forge eda inspect "样机 A.eprj2"
+python3 -m unittest discover -s tests -p test_eda.py
+```
+
+用户直接输入命令或点击检查即启动检查。硬件 Agent 可以使用 `eda.doctor` 和 `eda.list`，提出 `eda.inspect` 时先停下等待人工审核。批准后工程名称、板卡摘要可能随工具结果发给所选模型。已存在的工作区保留自定义配置，如需开放给模型，请将上述三个工具加入该工作区的 config/agents.json 中 hardware.tools，再新建运行。手动入口无需模型配置。
+
+### 运行边界和验证
+
+工程检查使用临时副本。Forge 记录打开前的会话，核实新会话的来源、隐藏状态和副本路径，等待工程树就绪，最后仅销毁确认属于本次操作的会话。若客户端超时或无法确认会话归属，请手动检查残留会话。临时输入目录默认不随 Git、Docker 或发行包发布。
+
+macOS arm64 上已使用嘉立创专业版 4.1.128 半离线模式，通过 CLI 和工作台 HTTP 接口检查官方快速入门 .eprj2 副本。返回 1 块「波形变换电路」，原理图、PCB 均存在，检查前后输入文件摘要及活动会话集合一致。.eprj3 文件夹复制已做离线测试，尚未用真实 .eprj3 或其他系统验证。自动绘图、ERC/DRC、网表核对与 KiCad 接入仍待开发。
 
 ## JTAG / 仪器 / 外部 API / MCP
 

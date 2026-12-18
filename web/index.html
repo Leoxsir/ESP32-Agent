@@ -13,7 +13,7 @@
   <button id="new-chat" class="nav-action"><span>▧</span>新建对话 <kbd>⌘ N</kbd></button>
   <div class="sidebar-caption">项目 <button id="refresh-projects" title="刷新项目" class="icon-button">↻</button></div>
   <nav id="project-list" aria-label="项目列表"></nav>
-  <div class="sidebar-bottom"><button id="files-open" class="nav-action"><span>▤</span>项目资料与输出</button><button id="settings-open" class="nav-action"><span>⚙</span>模型与 API 设置</button><div class="local-state"><i></i>本地工作区 <span>v0.4</span></div></div>
+  <div class="sidebar-bottom"><button id="eda-open" class="nav-action">◇ 嘉立创 EDA</button><button id="files-open" class="nav-action"><span>▤</span>项目资料与输出</button><button id="settings-open" class="nav-action"><span>⚙</span>模型与 API 设置</button><div class="local-state"><i></i>本地工作区 <span>v0.4</span></div></div>
 </aside>
 <main class="center">
   <header class="conversation-header"><div class="breadcrumb"><span id="project-title">工作区</span><span class="separator">/</span><strong id="conversation-title">新对话</strong></div><button id="open-folder" class="icon-button" title="打开当前对话文件夹">▱</button></header>
@@ -53,6 +53,16 @@
   </section>
 </aside>
 </div>
+<dialog id="eda-dialog">
+  <header><h2>嘉立创 EDA 专业版</h2><button data-close="eda-dialog" class="icon-button">×</button></header>
+  <p>请先启动专业版客户端。检查仅打开隐藏副本，结果保存在当前对话中。</p>
+  <button id="eda-doctor" class="small-button">检测连接</button>
+  <label>本地工程<select id="eda-path" aria-label="本地 EDA 工程"></select></label>
+  <p id="eda-location" style="overflow-wrap:anywhere"></p>
+  <p>支持 .eprj、.eprj2 和 .eprj3。文件夹工程请将整个工程目录放入上方位置，然后刷新。</p>
+  <footer><button id="eda-folder" class="small-button">打开工程目录</button><button id="eda-refresh" class="small-button">刷新列表</button>
+    <button id="eda-inspect" class="small-button primary" disabled>检查工程副本</button></footer>
+</dialog>
 <dialog id="project-dialog"><form id="project-form"><header><h2>新建项目</h2><button type="button" data-close="project-dialog" class="icon-button">×</button></header><p>为设备建立独立工作区，每次新对话都会创建单独文件夹。</p><label>项目名称<input id="project-name" maxlength="80" placeholder="例如：环境数据采集终端" required></label><footer><button type="button" data-close="project-dialog" class="small-button">取消</button><button type="submit" class="small-button primary">创建项目</button></footer></form></dialog>
 <dialog id="settings-dialog"><header><h2>模型与 API</h2><button data-close="settings-dialog" class="icon-button">×</button></header><div class="form-grid"><label>供应商<select id="settings-provider"></select></label><label>模型 ID<input id="settings-model" placeholder="账户可用的模型 ID"></label><label>API 地址<input id="settings-url" type="url"></label><label>API Key<input id="settings-key" type="password" autocomplete="off" placeholder="留空保留现有密钥"></label><label class="checkbox"><input id="settings-remember" type="checkbox">保存到系统凭据库</label><div id="settings-note"></div></div><footer><button id="settings-save" class="small-button primary">保存配置</button></footer></dialog>
 <dialog id="upload-dialog"><header><h2>上传资料</h2><button data-close="upload-dialog" class="icon-button">×</button></header><p>原文件保存在当前对话的 uploads 文件夹，可读内容会随对话提供给 AI。</p><label class="drop-zone">选择文件（每个最多 15MB）<input id="upload-files" type="file" multiple></label><details><summary>登记为设计依据（可选）</summary><div class="form-grid"><label>原始 HTTPS 来源<input id="upload-url" type="url" placeholder="官方数据手册或嘉立创目录地址"></label><label>来源类型<select id="upload-kind"><option value="manufacturer">制造商官方资料</option><option value="lcsc">嘉立创 / LCSC 目录</option><option value="library">符号 / 封装库</option></select></label><label>页码或条目定位<input id="upload-locator" placeholder="例如：第 12 页，引脚定义表"></label></div></details><footer><span id="upload-state"></span><button id="upload-submit" class="small-button primary">上传并归档</button></footer></dialog>

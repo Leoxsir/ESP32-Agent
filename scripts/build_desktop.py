@@ -28,7 +28,7 @@ def stage_assets():
             relative = item.relative_to(ROOT)
             if not item.is_file() or item.is_symlink() or any(part.startswith(".") or part in ("artifacts", "__pycache__") for part in relative.parts):
                 continue
-            if directory == "projects/demo" and any(part in {"conversations", "outputs", "docs", "sources"} for part in relative.parts[2:]):
+            if directory == "projects/demo" and (relative.parts[2:4] == ("hardware", "eda") or any(part in {"conversations", "outputs", "docs", "sources"} for part in relative.parts[2:])):
                 continue
             target = stage / relative
             target.parent.mkdir(parents=True, exist_ok=True)

@@ -41,7 +41,7 @@ def prepare_workspace(root):
                 relative = item.relative_to(source)
                 if not item.is_file() or any(p in {"artifacts", "__pycache__"} or p.startswith(".") for p in relative.parts):
                     continue
-                if directory == "projects/demo" and any(part in {"conversations", "outputs", "docs", "sources"} for part in relative.parts[2:]):
+                if directory == "projects/demo" and (relative.parts[2:4] == ("hardware", "eda") or any(part in {"conversations", "outputs", "docs", "sources"} for part in relative.parts[2:])):
                     continue
                 target = root / relative
                 # Preserve all user configs/projects. UI assets are app-owned and updated.

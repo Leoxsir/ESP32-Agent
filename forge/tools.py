@@ -9,6 +9,7 @@ import signal
 import sys
 import time
 from pathlib import Path
+from . import eda
 
 
 class Tools:
@@ -16,6 +17,10 @@ class Tools:
         self.root = Path(root).resolve()
         self.config = config
         self.registry = {}
+        self.register("eda.doctor", "检查嘉立创专业版连接、版本和模式，args: {}", lambda: eda.doctor())
+        self.register("eda.list", "列出项目 hardware/eda 中的本地工程，args: {}", lambda: eda.projects(self.root))
+        self.register("eda.inspect", "审核后在隐藏副本中读取工程和板子概况，args: {path}，路径来自 eda.list，不写设计",
+                      lambda path: eda.inspect(self.root, path), gated=True)
         self.register("files.read", "读取 UTF-8 文本，args: {path, offset?, limit?}，字符偏移从 0 开始，显式分页每页最多 15000 字符，按 next_offset 翻页", self.read)
         self.register("sources.search", "检索项目已登记资料，args: {query?, kind?, offset?, limit?}。query 为型号或正文关键词，留空列目录；kind 为 manufacturer/lcsc/library。按 next_offset 翻页，命中后用 files.read 读原文", self.search_sources)
         self.register("files.write", "写入项目内文本，args: {path, content}，不能覆盖已有文件", self.write)

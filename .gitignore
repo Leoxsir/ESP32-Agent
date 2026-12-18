@@ -28,3 +28,7 @@ projects/*/sources/*
 projects/*/docs/esp32-pin-functions.md
 projects/*/firmware/sdkconfig
 projects/*/firmware/managed_components/
+
+# Local EDA input copies
+projects/*/hardware/eda/
+projects/*/.eda.lock

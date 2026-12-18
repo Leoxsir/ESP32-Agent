@@ -10,6 +10,9 @@ from .projects import Projects, now, write_json
 
 HELP = '''直接输入内容：与所选模型讨论需求、方案和调试问题。
 /run [需求]       按当前流程执行；省略需求时使用最近需求并带入对话
+/eda doctor       检查嘉立创 EDA 连接和版本
+/eda list         列出当前项目 hardware/eda 中的工程
+/eda inspect 路径  在临时副本中检查工程和板子
 /search [关键词]   检索当前项目登记资料，翻页用 /search --offset 数字 关键词
 /design [需求]    直接使用 ESP32 三次审核设计 Skill
 /workflow NAME    选择流程：esp32-sensor-design / full-stack
@@ -185,6 +188,23 @@ class ChatSession:
     def command(self, text):
         command, _, argument = text.partition(" ")
         argument = argument.strip()
+        if command == "/eda":
+            action, _, path = argument.partition(" ")
+            if action not in ("doctor", "list", "inspect") or (action != "inspect" and path):
+                raise ValueError("用法：/eda doctor、/eda list 或 /eda inspect 相对路径")
+            tools = Tools(Projects(self.root).path(self.project), {})
+            args = {"path": path.strip()} if action == "inspect" else {}
+            result = tools.execute({"name": "eda." + action, "args": args},
+                                   ["eda.doctor", "eda.list", "eda.inspect"])
+            if action == "list":
+                return "当前项目 hardware/eda 下的工程\n" + ("\n".join(result) or "尚无工程文件")
+            lines = [f"嘉立创 EDA 已连接 · {result['version']} · {result['mode']}"]
+            if action == "inspect":
+                lines.append(f"工程 {result['name']} · 共 {len(result['boards'])} 块板")
+                for board in result['boards']:
+                    lines.append(f"- {board['name']} · 原理图 {'有' if board['schematic'] else '无'} · PCB {'有' if board['pcb'] else '无'}")
+                lines.append("副本会话已关闭。此次检查未执行 ERC 或 DRC。")
+            return "\n\n".join(lines)
         if command == "/search":
             page = re.fullmatch(r"--offset (\d+)(?: (.*))?", argument)
             offset, query = (int(page[1]), page[2] or "") if page else (0, argument)

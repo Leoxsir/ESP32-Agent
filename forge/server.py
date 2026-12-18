@@ -6,6 +6,7 @@ import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
+from . import eda
 from .engine import Engine, load_json, public_run
 from .settings import public_settings, update_provider
 from .chat import ChatSession
@@ -146,6 +147,8 @@ def create_server(root, port=8765):
                         files=editor.list(project)
                         path=query.get('path',[next((p for p in files if p.endswith('main.c')),files[0] if files else '')])[0]
                         self.send_data(dict(editor.read(project,path),files=files))
+                    elif action=='eda-projects':
+                        self.send_data(eda.projects(projects.path(project)))
                     elif action=='design':
                         self.send_data(design_data(project))
                     elif action=='serial':
@@ -228,7 +231,11 @@ def create_server(root, port=8765):
                         self.send_data(dict(path=str(path.relative_to(projects.path(project)))))
                     elif action=='open-folder':
                         import os,sys,subprocess
-                        path=projects.conversation(project,session_id)[0] if session_id else projects.path(project)
+                        if data.get('area') == 'eda':
+                            path = eda.directory(projects.path(project))
+                            path.mkdir(parents=True, exist_ok=True)
+                        else:
+                            path=projects.conversation(project,session_id)[0] if session_id else projects.path(project)
                         if sys.platform=='darwin':
                             subprocess.Popen(['open',str(path)])
                         elif os.name=='nt':

@@ -22,7 +22,7 @@ def create_archive():
                 relative = item.relative_to(ROOT)
                 if not item.is_file() or item.is_symlink() or any(part in {"__pycache__", "artifacts"} or (part.startswith(".") and part != ".github") for part in relative.parts):
                     continue
-                if directory == "projects/demo" and any(part in {"conversations", "outputs", "docs", "sources"} for part in relative.parts[2:]):
+                if directory == "projects/demo" and (relative.parts[2:4] == ("hardware", "eda") or any(part in {"conversations", "outputs", "docs", "sources"} for part in relative.parts[2:])):
                     continue
                 source = ROOT / "packaging/defaults" / item.name if directory == "config" else item
                 archive.write(source, "HardwareAgentForge/" + relative.as_posix())

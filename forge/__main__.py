@@ -19,6 +19,10 @@ def main():
     chat = sub.add_parser("chat", help="终端对话模式")
     chat.add_argument("--provider", default="mock")
     chat.add_argument("--project", default="demo")
+    eda = sub.add_parser("eda", help="嘉立创专业版连接与工程检查")
+    eda.add_argument("action", choices=["doctor", "list", "inspect"])
+    eda.add_argument("path", nargs="?")
+    eda.add_argument("--project", default="demo")
     sub.add_parser("desktop", help="启动独立桌面窗口")
     config = sub.add_parser("configure", help="交互配置模型与 API Key")
     config.add_argument("provider")
@@ -37,6 +41,19 @@ def main():
     revise.add_argument("--provider")
     args = parser.parse_args()
     args.root = prepare_workspace(args.root or default_workspace())
+    if args.command == "eda":
+        from . import eda as client
+        from .projects import Projects
+        if (args.action == "inspect") != bool(args.path):
+            parser.error("仅 inspect 需要提供工程相对路径")
+        try:
+            project = Projects(args.root).path(args.project)
+            result = {"doctor": client.doctor, "list": lambda: client.projects(project),
+                      "inspect": lambda: client.inspect(project, args.path)}[args.action]()
+        except (ValueError, OSError, RuntimeError) as exc:
+            parser.exit(1, str(exc) + "\n")
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return
     hydrate_credentials(args.root)
     if args.command in (None, "chat"):
         from .chat import terminal_chat
