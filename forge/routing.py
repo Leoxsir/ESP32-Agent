@@ -246,6 +246,7 @@ def generate(circuit, out, board, *, profile="baseline", focus=None):
                                               for v in initial["vias"])
     result["routed"] = all(result["checks"].values())
     write_json(out/"routing-checks.json",result["checks"])
+    (out/"snapshot.epcb2").write_bytes(disk.read_bytes())
     review = preflight.archive(out,disk)
     return dict(result,preflight=review,manifest=before["manifest"],placement_verified=True,config=board,
                 components=len(parts),pads=before["pads"],format_ok=check.get("ok") is True,

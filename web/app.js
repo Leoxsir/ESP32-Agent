@@ -121,6 +121,12 @@ function renderTimeline(force=false){
 }
 function renderRun(run,feedback,revisionStage){
   const card=node('section',undefined,'run-card');
+  if(run.workflow==='esp32-sensor-design'){
+    const review=node('button','设计审查与实验记录','small-button');
+    review.id='open-assurance';
+    review.onclick=()=>openAssurance(run);
+    card.append(review);
+  }
   const heading=node('div',undefined,'run-heading');heading.append(node('i',undefined,'status-dot'+(run.status==='running'?' running':'')),node('span',statusNames[run.status]||run.status),node('small','工作流 '+run.id));card.append(heading);
   const steps=node('div',undefined,'step-list');run.steps.forEach((s,i)=>{const n=node('div',undefined,'step-item'+(i<run.index?' done':i===run.index?' current':''));n.append(node('span',i<run.index?'✓':String(i+1).padStart(2,'0'),'step-index'),node('span',s.title));steps.append(n);});card.append(steps);
   const activity=node('details',undefined,'activity');activity.dataset.key='activity-'+run.id;activity.open=run.status==='running';activity.append(node('summary','运行过程 · '+state.events.length+' 条阶段与工具记录'));
@@ -897,3 +903,83 @@ $('#pin-doc').onclick=async()=>{try{await loadDesign();$('#document-title').text
 async function loadConfig(){const config=await api('/api/config');const provider=$('#provider'),old=provider.value;provider.replaceChildren();for(const p of config.providers){const o=node('option',p.id==='mock'?'Mock · 离线':p.id+(p.configured?'':' · 待配置'));o.value=p.id;o.disabled=!p.configured;provider.append(o);}if(old)provider.value=old;const workflow=$('#workflow'),previous=workflow.value;workflow.replaceChildren();for(const w of config.workflows){const o=node('option',w.id==='esp32-sensor-design'?'ESP32 三次审核':w.id==='full-stack'?'完整研发流程':w.name);o.value=w.id;workflow.append(o);}workflow.value=previous||'esp32-sensor-design';}
 async function init(){await loadConfig();await refreshProjects();const remembered=JSON.parse(localStorage.getItem('forge-selection')||'null');const selected=state.projects.find(p=>p.id===remembered?.project)||state.projects[0];if(selected)await selectProject(selected.id);setInterval(async()=>{if(state.pollBusy)return;state.pollBusy=true;try{await Promise.all([refreshConversation(),pollTerminal(),pollSerial()]);if(state.run?.status==='running'||state.run?.status==='ready')await loadDesign();}catch(error){showError(error);}finally{state.pollBusy=false;}},1000);}
 init().catch(showError);
+
+function openAssurance(run){
+  const dialog=node('dialog'), head=node('header'), close=node('button','关闭','small-button');
+  dialog.id='assurance';
+  head.append(node('h2','设计审查与实验记录'),close);
+  close.onclick=()=>dialog.close();
+  dialog.onclose=()=>dialog.remove();
+  const info=node('section'), error=node('div','','review-errors'), budget=node('div',undefined,'review-controls');
+  const limit=node('input'), apply=node('button','保存上限','small-button'), used=node('span');
+  limit.type='number';limit.min=0;limit.max=1000;limit.setAttribute('aria-label','模型调用上限');
+  budget.append(used,limit,apply);
+  const lab=node('details'), form=node('form'), grid=node('div',undefined,'lab-grid'), logs=node('section');
+  const candidate=node('select'), download=node('button','导出审查包','small-button primary');
+  candidate.setAttribute('aria-label','本版 PCB 候选');
+  lab.append(node('summary','录入实验读数'),form);
+  for(const [key,title] of Object.entries({board:'板号',fixture:'仪器 / 工装',conditions:'测试条件',test:'测量项目',unit:'单位',low:'下限（含）',high:'上限（含）',firmware:'固件镜像 SHA-256',raw:'原始读数（逗号或空白分隔）'})){
+    const field=node(key==='raw'?'textarea':'input'), label=node('label',title);
+    field.name=key;field.required=true;field.maxLength=key==='raw'?32000:160;
+    if(key==='firmware')field.pattern='[0-9a-f]{64}';
+    label.append(field);grid.append(label);
+  }
+  const submit=node('button','保存并判定','small-button primary');
+  form.append(grid,submit);
+  dialog.append(head,error,candidate,info,budget,logs,lab,download);
+  document.body.append(dialog);dialog.showModal();
+  const session_id=state.conversation.id, url=projectURL('assurance');
+  async function update(op,fields={}){
+    error.textContent='';
+    const controls=[candidate,apply,submit,download];
+    controls.forEach(b=>b.disabled=true);
+    try{
+      const r=await api(url,{op,session_id,run_id:run.id,revision:run.revision,selected:candidate.value,...fields});
+      if(op==='export'){await downloadFile(r);return;}
+      candidate.replaceChildren(new Option('选择本版 PCB 候选',''),...r.candidates.map(x=>new Option(x,x)));
+      candidate.hidden=!r.candidates.length;candidate.value=r.selected||'';
+      const title=node('div',undefined,'assurance-score');
+      title.append(node('strong',r.score+' / 100'),node('span',(r.chip||'待选型')+' · R'+r.revision+' · 证据评分'));
+      info.replaceChildren(title,node('p','仅核对本地证据。缺项不得分，满分仍需人工复核，不授权投产。'));
+      for(const row of r.rows){
+        const item=node('div',undefined,'assurance-row');
+        item.append(node('b',row.points+' / '+row.weight),node('span',row.label),node('span',row.remedy||'已核对'));
+        info.append(item);
+      }
+      info.append(node('p','人工复核 · '+r.manual.join('、')));
+      if(r.history.length)info.append(node('b','同系列故障线索'),...r.history.map(h=>node('div',h.title+' · '+h.lines.join(' / '))));
+      if(r.ports.length){
+        const ports=node('details');
+        ports.append(node('summary','项目串口记录 · 最近 '+r.ports.length+' 条'),...r.ports.map(x=>node('div',date(x.time)+' · '+x.action+' · '+x.port_id)));
+        info.append(ports);
+      }
+      if(r.failures.length)info.append(node('div','近期失败 · '+r.failures.map(f=>f.kind+' '+(f.step||'')).join(' / ')));
+      const feedback=$('#review-feedback');
+      if(feedback && r.rows.some(x=>x.remedy)){
+        const insert=node('button','将整改项填入修改意见','small-button');
+        insert.onclick=()=>{
+          const target=$('#review-feedback');
+          if(!target || state.run?.id!==run.id || state.run.revision!==run.revision)return;
+          target.value=[target.value,...r.rows.filter(x=>x.remedy).map(x=>x.label+' · '+x.remedy)].filter(Boolean).join('\n');
+          dialog.close();target.focus();
+        };
+        info.append(insert);
+      }
+      used.textContent='本次设计已调用模型 '+r.calls+' 次　上限';limit.value=r.limit;
+      logs.replaceChildren(node('b','人工记录 '+r.lab.length+' 条 · 失效或证据不符 '+r.invalid+' 条'));
+      for(const row of r.lab){
+        const item=node('details');
+        item.append(node('summary',row.board+' · '+row.test+' · '+row.minimum+' – '+row.maximum+' '+row.unit+' · 超限 '+row.failures+'/'+row.count+' · '+(row.builds?.length?'匹配构建镜像':'无匹配构建')),
+                    node('pre',JSON.stringify(row,null,2)));
+        logs.append(item);
+      }
+      if(op==='record'){form.elements.raw.value='';lab.open=false;}
+    }catch(e){error.textContent=e.message;dialog.scrollTop=0;}
+    finally{controls.forEach(b=>b.disabled=false);}
+  }
+  candidate.onchange=()=>update('review');
+  apply.onclick=()=>update('budget',{limit:limit.valueAsNumber});
+  form.onsubmit=e=>{e.preventDefault();update('record',Object.fromEntries(new FormData(form)));};
+  download.onclick=()=>update('export');
+  update('review');
+}

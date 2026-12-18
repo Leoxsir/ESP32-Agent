@@ -6,7 +6,7 @@ import secrets
 import threading
 import tempfile
 from pathlib import Path
-from . import peripherals, product, wireless, repair, production, knowledge
+from . import peripherals, product, wireless, repair, production, knowledge, assurance
 from .drawing import approved_results
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
@@ -279,6 +279,8 @@ def create_server(root, port=8765):
                     if action=='conversations':
                         session=ChatSession(engine.root,data.get('provider','mock'),project,workflow=data.get('workflow','esp32-sensor-design'))
                         self.send_data(conversation_data(project,session.id),201)
+                    elif action=='assurance':
+                        self.send_data(assurance.action(engine,project,session_id,data))
                     elif action=='upload':
                         self.send_data(projects.upload(project,session_id,data.get('name'),data.get('content'),data.get('source')))
                     elif action=='code':

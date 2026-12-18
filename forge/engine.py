@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 from .providers import ProviderError, make_provider
 from .store import Store, now
+from .operations import policy, schedule
 from .tools import Tools
 from .locking import workspace_lock
 from .assembly import expand
@@ -79,12 +80,20 @@ class Engine:
                     raise ValueError("Skill 引用路径越界")
                 documents[ref] = path.read_text(encoding="utf-8")
             skill = {"name": skill_name, "instructions": (base / "SKILL.md").read_text(encoding="utf-8"), "references": documents}
-        self.validate(steps, providers, routing, provider, Tools(project_root, tools_config))
+        tools = Tools(project_root, tools_config)
+        self.validate(steps, providers, routing, provider, tools)
+        limit = policy(tools_config, tools, routing)
+        steps = schedule(steps)
+        if workflow == "esp32-sensor-design" and [s["id"] for s in steps] != [
+                "sensors", "sensors_review", "mcu_pins", "pins_review", "circuit", "schematic_review"]:
+            raise ValueError("设计依赖必须保留三次审核顺序")
         run = {"id": uuid.uuid4().hex[:12], "goal": goal, "project": project, "provider": provider,
                "workflow": workflow, "conversation_id": conversation_id, "conversation": conversation or [], "skill": skill, "completion_boundary": definition.get("completion_boundary"),
                "revision": 0, "feedback": [], "artifacts": {}, "status": "ready", "created_at": now(), "steps": steps, "results": {}, "index": 0,
                "providers": providers, "routing": routing, "tools_config": tools_config,
                "pending": None, "messages": [], "round": 0, "in_flight": None}
+        if workflow == "esp32-sensor-design":
+            run.update(call_limit=limit, calls_used=0)
         if "[[kb:" in goal:
             from .knowledge import resolve
             if workflow!="esp32-sensor-design":
@@ -311,7 +320,7 @@ class Engine:
                 run["status"] = "failed"
                 run["error"] = str(exc)
                 run["retryable"] = isinstance(exc, ModelTurnError) and not run.get("in_flight") and not run.get("pending")
-                self.store.event(run_id, "run.failed", {"error": str(exc), "retryable": run["retryable"]})
+                self.store.event(run_id, "run.failed", {"error": str(exc), "retryable": run["retryable"], "step": run["steps"][run["index"]]["id"] if run["index"] < len(run["steps"]) else None})
             self.store.save(run)
             return run
 
@@ -382,6 +391,13 @@ class Engine:
         context_limit = min(max(int(step.get("context_limit", 100000)), 10000), 300000)
         while run["round"] < round_limit:
             self.fit_context(run, context_limit)
+            if run.get("workflow") == "esp32-sensor-design":
+                used = run.get("calls_used", 0)
+                if used >= run.get("call_limit", 60):
+                    raise ModelTurnError("已达到设计调用上限，请在审查面板调整后手动重试")
+                run["calls_used"] = used + 1
+                self.store.save(run)
+                self.store.event(run["id"], "model.attempt", dict(step=step["id"], count=used+1, provider=name))
             try:
                 text, usage = provider.complete(run["messages"])
             except (ProviderError, TimeoutError, ConnectionError) as exc:

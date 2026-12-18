@@ -1,4 +1,6 @@
 {
+  "design_call_limit": 60,
+  "disabled_tools": [],
   "serial_ports": [],
   "tasks": {
     "protocol_check": {

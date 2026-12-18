@@ -5,6 +5,7 @@
   "steps": [
     {
       "id": "sensors",
+      "needs": [],
       "kind": "agent",
       "role": "hardware",
       "title": "功能需求与传感器方案",
@@ -20,12 +21,14 @@
     },
     {
       "id": "sensors_review",
+      "needs": ["sensors"],
       "kind": "gate",
       "title": "第一次确认：功能需求与传感器",
       "reviews": "sensors"
     },
     {
       "id": "mcu_pins",
+      "needs": ["sensors_review"],
       "kind": "agent",
       "role": "hardware",
       "title": "ESP32 裸芯片选型与引脚建议",
@@ -41,12 +44,14 @@
     },
     {
       "id": "pins_review",
+      "needs": ["mcu_pins"],
       "kind": "gate",
       "title": "第二次确认：芯片型号与引脚分配",
       "reviews": "mcu_pins"
     },
     {
       "id": "circuit",
+      "needs": ["pins_review"],
       "kind": "agent",
       "role": "hardware",
       "title": "详细外围电路、完整连接表与嘉立创 BOM",
@@ -62,6 +67,7 @@
     },
     {
       "id": "schematic_review",
+      "needs": ["circuit"],
       "kind": "gate",
       "title": "最终确认：完整电路方案，准备进入原理图设计",
       "reviews": "circuit"

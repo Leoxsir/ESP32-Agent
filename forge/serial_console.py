@@ -2,6 +2,7 @@
 import json
 from copy import deepcopy
 import threading
+from .operations import port_event
 from .bench import Bench
 from .repair import regression
 from .projects import Projects, stamp
@@ -19,7 +20,7 @@ class SerialConsoles:
     def __init__(self,root):
         self.previous={}
         self.repairs={}
-        self.projects=Projects(root);self.connections={};self.reserved=set();self.guard=threading.RLock()
+        self.projects=Projects(root);self.connections={};self.reserved={};self.guard=threading.RLock()
 
     def reserve(self,project,port):
         if not port or port=="SIM0" or port not in [p["device"] for p in list_ports()["ports"]]:
@@ -27,12 +28,16 @@ class SerialConsoles:
         with self.guard:
             if port in self.reserved or any(not c["stop"].is_set() and
                     (c["port"]==port or key==project) for key,c in self.connections.items()):
+                port_event(self.projects.root,project,"下载冲突",port)
                 raise ValueError("请先断开串口监视器，再进行下载")
-            self.reserved.add(port)
+            port_event(self.projects.root,project,"下载预留",port)
+            self.reserved[port]=project
 
     def release(self,port):
         with self.guard:
-            self.reserved.discard(port)
+            project=self.reserved.pop(port,None)
+            if project:
+                port_event(self.projects.root,project,"下载释放",port)
 
     def connect(self,project,session_id,port,baud=115200):
         self.projects.conversation(project,session_id)
@@ -46,11 +51,17 @@ class SerialConsoles:
                 if c['stop'].is_set():
                     self.connections.pop(key,None)
             if port in self.reserved or any(c['port']==port for c in self.connections.values()):
+                port_event(self.projects.root,project,'监视冲突',port)
                 raise ValueError('串口已由其他会话占用')
             if project in self.connections:
                 raise ValueError('请先断开当前项目串口')
             log=self.projects.archive(project,session_id,'terminal','serial.log','[connect %s @ %s]\n'%(port,baud))
             device=serial.Serial(port,int(baud),timeout=.15,write_timeout=1)
+            try:
+                port_event(self.projects.root,project,"监视连接",port)
+            except Exception:
+                device.close()
+                raise
             connection=dict(project=project,session_id=session_id,port=port,baud=int(baud),device=device,output='',base=0,stop=threading.Event(),log=log,error=None)
             def archive(report):
                 # Called while holding guard. Only compare consecutive identical probes.
@@ -102,6 +113,7 @@ class SerialConsoles:
             c['device'].close()
             with self.guard:
                 c["bench"].finish(False,"串口断开")
+                port_event(self.projects.root,c["project"],"监视断开",c["port"])
 
     def verify(self,project,session,data,probe=None,config=None):
         with self.guard:
