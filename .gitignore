@@ -24,7 +24,7 @@ projects/*/conversations/
 projects/*/outputs/
 projects/*/uploads/
 projects/*/sources/*
-!projects/demo/sources/index.json
+!projects/demo/sources/.gitkeep
 projects/*/docs/esp32-pin-functions.md
 projects/*/firmware/sdkconfig
 projects/*/firmware/managed_components/

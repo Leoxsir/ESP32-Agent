@@ -26,8 +26,18 @@ def self_test():
         code=Editor(root).read(project["id"],"firmware/main/main.c")
         saved=Editor(root).save(project["id"],session.id,code["path"],code["code"]+"\n// packaged check\n",code["sha256"])
         workspace_ok = saved["sha256"] != code["sha256"] and (root/"web/simulation.js").is_file()
-        passed = workspace_ok and run["status"] == "completed" and run["results"].get("protocol", {}).get("passed") is True
-        result = {"passed": passed, "status": run["status"], "steps": run["index"], "approvals": approvals, "error": run.get("error"), "workspace_and_editor": workspace_ok}
+        # Some manufacturer PDFs use AES even when they open without a password.
+        from io import BytesIO
+        from pypdf import PdfReader, PdfWriter
+        buffer = BytesIO()
+        writer = PdfWriter()
+        writer.add_blank_page(width=100, height=100)
+        writer.encrypt("", algorithm="AES-256")
+        writer.write(buffer)
+        buffer.seek(0)
+        pdf_ok = len(PdfReader(buffer).pages) == 1
+        passed = pdf_ok and workspace_ok and run["status"] == "completed" and run["results"].get("protocol", {}).get("passed") is True
+        result = {"passed": passed, "status": run["status"], "steps": run["index"], "approvals": approvals, "error": run.get("error"), "workspace_and_editor": workspace_ok, "pdf_aes": pdf_ok}
         if getattr(__import__("sys"), "stdout", None):
             print(json.dumps(result), flush=True)
         import os

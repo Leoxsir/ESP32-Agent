@@ -120,7 +120,7 @@ function renderRun(run,feedback,revisionStage){
   const heading=node('div',undefined,'run-heading');heading.append(node('i',undefined,'status-dot'+(run.status==='running'?' running':'')),node('span',statusNames[run.status]||run.status),node('small','工作流 '+run.id));card.append(heading);
   const steps=node('div',undefined,'step-list');run.steps.forEach((s,i)=>{const n=node('div',undefined,'step-item'+(i<run.index?' done':i===run.index?' current':''));n.append(node('span',i<run.index?'✓':String(i+1).padStart(2,'0'),'step-index'),node('span',s.title));steps.append(n);});card.append(steps);
   const activity=node('details',undefined,'activity');activity.dataset.key='activity-'+run.id;activity.open=run.status==='running';activity.append(node('summary','运行过程 · '+state.events.length+' 条阶段与工具记录'));
-  for(const event of state.events){const row=node('div',undefined,'activity-row');row.append(node('span',time(event.time),'event-time'));const tool=event.data.call?.name;const toolNames={'eda.doctor':'检测 EDA 连接','eda.list':'列出 EDA 工程','eda.inspect':'检查 EDA 副本','sources.search':'检索项目资料','files.read':'读取资料','files.write':'保存产物','tasks.run':'运行检查','serial.capture':'采集串口','serial.replay':'回放日志'};row.append(node('span',event.data.summary||((eventNames[event.kind]||event.kind)+(tool?' · '+(toolNames[tool]||tool):event.data.step?' · '+event.data.step:''))));
+  for(const event of state.events){const row=node('div',undefined,'activity-row');row.append(node('span',time(event.time),'event-time'));const tool=event.data.call?.name;const toolNames={'parts.search':'查询器件库','datasheet.fetch':'下载厂商手册','eda.doctor':'检测 EDA 连接','eda.list':'列出 EDA 工程','eda.inspect':'检查 EDA 副本','sources.search':'检索项目资料','files.read':'读取资料','files.write':'保存产物','tasks.run':'运行检查','serial.capture':'采集串口','serial.replay':'回放日志'};row.append(node('span',event.data.summary||((eventNames[event.kind]||event.kind)+(tool?' · '+(toolNames[tool]||tool):event.data.step?' · '+event.data.step:''))));
     if(event.kind==='tool.result'||event.kind==='run.failed'){const details=node('details');details.dataset.key='event-'+event.seq;details.append(node('summary',' 查看结果'),node('pre',pretty(event.data)));row.append(details);}activity.append(row);}
   card.append(activity);
   if(run.status==='waiting_approval'&&run.pending){
@@ -193,7 +193,7 @@ async function send(command){
   if(text.startsWith('/code ')){await generateCodeDraft(text.slice(6));$('#chat-input').value='';return;}
   const project=state.project,session=state.conversation.id;
   if(typeof command!=='string')$('#chat-input').value='';
-  clearError();setBusy(true,text.startsWith('/eda ')?'正在检查嘉立创 EDA…':undefined);
+  clearError();setBusy(true,text.startsWith('/eda ')?'正在检查嘉立创 EDA…':text.startsWith('/parts ')?'正在回查嘉立创器件…':text.startsWith('/datasheet ')?'正在下载并索引厂商手册…':undefined);
   const request=api('/api/chat',{project,session_id:session,text,provider:$('#provider').value,workflow:$('#workflow').value});request.catch(()=>{});
   try{
     await new Promise(resolve=>setTimeout(resolve,60));await refreshConversation(true);
@@ -217,6 +217,14 @@ async function loadEdaProjects(){
   }catch(error){$('#eda-location').textContent=error.message;}
 }
 $('#eda-open').onclick=()=>{if(!state.busy){modal('eda-dialog');loadEdaProjects();}};
+for(const [id,cmd] of [['parts-search','/parts'],['manual-fetch','/datasheet']]){
+  $('#'+id).onclick=()=>{
+    const query=$('#parts-query').value.trim();
+    if(!query){$('#parts-query').focus();return;}
+    $('#eda-dialog').close();
+    send(cmd+' '+query).catch(showError);
+  };
+}
 $('#eda-refresh').onclick=loadEdaProjects;
 $('#eda-folder').onclick=()=>api(projectURL('open-folder'),{area:'eda'}).catch(error=>{$('#eda-location').textContent=error.message;});
 $('#eda-doctor').onclick=()=>{$('#eda-dialog').close();send('/eda doctor').catch(showError);};

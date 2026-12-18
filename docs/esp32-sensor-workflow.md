@@ -47,7 +47,13 @@ Skill 原文件位于 `skills/esp32-sensor-design/SKILL.md`，还安装到了用
 
 ## 资料与嘉立创编号如何核对
 
-在 Codex 中执行 Skill，有检索工具就核对官方 datasheet 与嘉立创/LCSC 目录。Forge 应用目前只有本地文件工具，没有自动联网检索或器件库 API。使用应用前，把已取得的官方资料/可读摘录及目录快照导入项目 `sources/`，不要把模型生成的报告当成外部证据。
+在工作台打开嘉立创 EDA 面板，输入关键词后选择查询或下载。也可直接发送下列命令。用户主动发送的命令立即执行，无需模型。硬件角色调用 `parts.search` 或 `datasheet.fetch` 时逐次请求审核。旧工作区保留原配置，可在 config/agents.json 的 hardware.tools 添加这两个工具并新建运行。
+
+- `/parts ESP32-S3` 在在线或半离线模式下通过嘉立创专业版 CLI 查询，每页最多 5 条。用 `/parts --page 2 ESP32-S3` 翻页，或用 `/parts C2913192` 精确回查。查询词会发给器件库，请只输入型号或规格。逐项以 C 编号回查，带受支持目录链接的记录在项目中保存 JSON 快照和可检索摘录。请核对厂家、完整型号、封装和绑定情况。结果不含库存或报价保证。
+- `/datasheet ESP32-S3` 和 `/datasheet BME280` 分别下载[乐鑫手册](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf)和[博世手册](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf)。源码运行需安装桌面依赖。仅使用预设 HTTPS 地址，不跟随重定向。最多 15 MiB、200 页、200 万字符，首页需匹配型号。原件和按页提取的文字保存在当前项目 sources 下。来源地址及内容相同的资料重复获取时复用已有索引。用 `/search humidity` 查阅页码，表格、图示和脚位需对照 PDF 原文。
+- 自动排版按符号高度和导线留白分行，优先让共享同一条局部信号线的器件相邻。紧凑排版失败时用完整页宽重试，仍不适合单页则停止创建。网表对照只检查逻辑连接，仍需人工检查标签遮挡、模拟性能和生产条件。
+
+其他型号可将已取得的官方资料、可读摘录及目录快照导入项目。不要把模型生成的报告当成外部证据。
 
 导入命令示例（路径/URL 换成实际资料）：
 

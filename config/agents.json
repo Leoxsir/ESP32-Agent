@@ -1,6 +1,6 @@
 {
   "architect": {"provider": null, "tools": ["files.read", "files.write"]},
-  "hardware": {"provider": null, "tools": ["files.read", "sources.search", "files.write", "eda.doctor", "eda.list", "eda.inspect"]},
+  "hardware": {"provider": null, "tools": ["files.read", "sources.search", "files.write", "eda.doctor", "eda.list", "eda.inspect", "parts.search", "datasheet.fetch"]},
   "firmware": {"provider": null, "tools": ["files.read", "files.write", "tasks.run"]},
   "host": {"provider": null, "tools": ["files.read", "files.write", "tasks.run"]},
   "integration": {"provider": null, "tools": ["files.read", "files.write", "tasks.run", "serial.capture", "serial.replay"]},

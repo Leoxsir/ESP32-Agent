@@ -5,6 +5,7 @@ import math
 import re
 import time
 import uuid
+from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -41,8 +42,8 @@ def plan(circuit, devices):
     """Pack rows using full symbol bounds plus clearance for named wire ends."""
     library = {d["lcsc"]: d for d in devices}
     components = {item["ref"]: item["pins"] for item in circuit["components"]}
-    parts = []
-    x, y, height, width = 0, 0, 0, 0
+    boxes = []
+    frequency = Counter()
     for item in circuit["bom"]:
         ref = item["ref"]
         device = library.get(item["lcsc"])
@@ -61,15 +62,41 @@ def plan(circuit, devices):
         w = math.ceil((box["maxX"] - box["minX"] + 2*lead + 70)/10)*10
         vertical = lead if device.get("vertical", True) else 0
         h = math.ceil((box["maxY"] - box["minY"] + 2*vertical + 70)/10)*10
-        if x and x+w > min(1250, 240 * math.ceil(math.sqrt(len(components)))):
-            x, y, height = 0, y+height, 0
-        if x+w > 1350 or y+h > 850:
-            raise ValueError("超出单图页布局范围，请拆分设计，未创建工程")
-        parts.append(dict(device, ref=ref, pins=pins, lead=lead,
-                          x=100+x+lead+35-box["minX"], y=-80-y-vertical-40-box["maxY"]))
-        x += w
-        width, height = max(width, x), max(height, h)
-    return parts, dict(minX=100, maxX=100+width, minY=-80-y-height, maxY=-80)
+        nets = {p["net"] for p in pins if p["net"] and p["net"] != "GND"}
+        frequency.update(nets)
+        part = dict(device, ref=ref, pins=pins, lead=lead,
+                    x=100+lead+35-box["minX"], y=-80-vertical-40-box["maxY"])
+        boxes.append((w, h, nets, part))
+
+    # Keep local nets together within a row. Retry at full width and then
+    # without connectivity preference if a compact layout would overflow.
+    target = min(1350, max([240 * math.ceil(math.sqrt(len(boxes)))] + [b[0] for b in boxes]))
+    for limit, group in ((target, True), (1350, True), (1350, False)):
+        remaining = sorted(boxes, key=lambda b: (-b[1], -b[0], b[3]["ref"]))
+        parts = []
+        y = width = 0
+        while remaining:
+            x = 0
+            height = remaining[0][1]
+            if y + height > 850 or remaining[0][0] > limit:
+                break
+            adjacent = set()
+            while remaining:
+                fits = [b for b in remaining if x+b[0] <= limit]
+                if not fits:
+                    break
+                def affinity(b):
+                    return sum(1 / frequency[n] for n in sorted(adjacent & b[2]))
+                selected = max(fits, key=affinity) if group and adjacent else fits[0]
+                remaining.remove(selected)
+                w, _, adjacent, part = selected
+                parts.append(dict(part, x=part["x"]+x, y=part["y"]-y))
+                x += w
+            width = max(width, x)
+            y += height
+        if not remaining:
+            return parts, dict(minX=100, maxX=100+width, minY=-80-y, maxY=-80)
+    raise ValueError("超出单图页布局范围，请拆分设计，未创建工程")
 
 
 def compare(circuit, netlist):

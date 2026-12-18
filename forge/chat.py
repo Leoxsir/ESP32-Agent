@@ -10,6 +10,8 @@ from .projects import Projects, now, write_json
 
 HELP = '''直接输入内容：与所选模型讨论需求、方案和调试问题。
 /run [需求]       按当前流程执行；省略需求时使用最近需求并带入对话
+/parts 关键词      查询系统库并登记目录证据，翻页用 /parts --page 2 关键词
+/datasheet 型号    下载 ESP32-S3 或 BME280 厂商手册并按页索引
 /eda doctor       检查嘉立创 EDA 连接和版本
 /eda list         列出当前项目 hardware/eda 中的工程
 /eda inspect 路径  在临时副本中检查工程和板子
@@ -188,6 +190,30 @@ class ChatSession:
     def command(self, text):
         command, _, argument = text.partition(" ")
         argument = argument.strip()
+        if command in ("/parts", "/datasheet"):
+            tools = Tools(Projects(self.root).path(self.project), {})
+            if command == "/datasheet":
+                result = tools.execute({"name":"datasheet.fetch", "args":{"model":argument}}, ["datasheet.fetch"])
+                return (f"已登记 {result['model']} 厂商手册，共 {result['sections']} 段。"
+                        f"\n\n{result['url']}\n\n用 /search 关键词 查找原文，引用前请核对页码与版本。")
+            match = re.fullmatch(r"--page (\d+) (.+)", argument)
+            page, query = (int(match[1]), match[2]) if match else (1, argument)
+            result = tools.execute({"name":"parts.search", "args":{"query":query, "page":page}}, ["parts.search"])
+            lines = [f"嘉立创系统库 · 第 {page} 页 · 回查通过 {len(result['items'])} 条，未确认库存或价格。"]
+            for item in result["items"]:
+                binding = "符号和封装齐全" if item["symbol"] and item["land"] else "库绑定缺失"
+                source = item.get("source", {}).get("id", "缺少可登记的目录链接")
+                label = "精确命中" if item["exact"] else "相近候选"
+                lines.append(f"**{item['lcsc']} · {item['mpn']}** · {label}\n"
+                             f"{item['maker']} · {item['footprint']} · {binding}\n"
+                             f"{item['description']}\n来源 {source}\n{item['url']}")
+                if item["manual"]:
+                    lines.append("/datasheet " + item["manual"])
+            if result["skipped"]:
+                lines.append(f"有 {len(result['skipped'])} 条结果未能核实，已跳过。")
+            if result["more"] and page < 100:
+                lines.append(f"下一页输入 /parts --page {page+1} {query}")
+            return "\n\n".join(lines)
         if command == "/eda":
             action, _, path = argument.partition(" ")
             if action not in ("doctor", "list", "inspect") or (action != "inspect" and path):

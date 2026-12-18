@@ -90,3 +90,29 @@ class DrawingTests(SensorFixtures, unittest.TestCase):
         self.assertFalse(compare(circuit, net)["matched"])
         net["components"]["U1"]["props"]["Supplier Part"] = "wrong"
         self.assertIn("Supplier Part", compare(circuit, net)["errors"][0])
+
+
+class LayoutTests(unittest.TestCase):
+    def test_network_grouping_and_clearance(self):
+        devices = [dict(lcsc="C1", mpn="X", footprint="0603", pins=["1", "2"],
+                        bbox=dict(minX=-20, maxX=20, minY=-5, maxY=5), vertical=False)]
+        circuit = dict(bom=[], components=[])
+        for prefix in "RC":
+            for i in range(20):
+                ref = prefix + str(i)
+                circuit["bom"].append(dict(ref=ref, lcsc="C1", mpn="X", footprint="0603"))
+                circuit["components"].append(dict(ref=ref, pins=[
+                    dict(number="1", net="OUT"+str(i)), dict(number="2", net="GND")]))
+        parts, region = plan(circuit, devices)
+        self.assertEqual(len(parts), 40)
+        self.assertEqual(parts[0]["pins"], parts[1]["pins"])
+        self.assertLessEqual(region["maxX"] - region["minX"], 1350)
+        self.assertLessEqual(region["maxY"] - region["minY"], 850)
+        for i, a in enumerate(parts):
+            for b in parts[:i]:
+                self.assertTrue(abs(a["x"]-b["x"]) >= 210 or abs(a["y"]-b["y"]) >= 80)
+        circuit["bom"].reverse()
+        self.assertEqual(plan(circuit, devices), (parts, region))
+        devices[0]["bbox"]["maxY"] = 900
+        with self.assertRaisesRegex(ValueError, "单图页"):
+            plan(circuit, devices)
