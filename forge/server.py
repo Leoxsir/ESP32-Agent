@@ -6,7 +6,7 @@ import secrets
 import threading
 import tempfile
 from pathlib import Path
-from . import peripherals, product, wireless, repair, production
+from . import peripherals, product, wireless, repair, production, knowledge
 from .drawing import approved_results
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
@@ -246,9 +246,9 @@ def create_server(root, port=8765):
                     self.send_data(public_run(engine.store.get(parts[2])))
                 elif len(parts)==4 and parts[:2]==['api','runs'] and parts[3]=='events':
                     self.send_data(engine.store.events(parts[2],int(query.get('after',[0])[0])))
-                elif url.path in ('/','/app.js','/style.css','/simulation.js','/production.js'):
+                elif url.path in ('/','/app.js','/style.css','/simulation.js','/production.js','/knowledge.js'):
                     name='index.html' if url.path=='/' else parts[0]
-                    mime={'index.html':'text/html','app.js':'application/javascript','style.css':'text/css','simulation.js':'application/javascript','production.js':'application/javascript'}[name]
+                    mime={'index.html':'text/html','app.js':'application/javascript','style.css':'text/css','simulation.js':'application/javascript','production.js':'application/javascript','knowledge.js':'application/javascript'}[name]
                     self.send_data((engine.root/'web'/name).read_text(encoding='utf-8').replace('{{FORGE_TOKEN}}',token),content_type=mime+'; charset=utf-8')
                 else:
                     self.send_data({'error':'不存在'},404)
@@ -295,6 +295,9 @@ def create_server(root, port=8765):
                         finally:
                             with guard:
                                 jobs.discard('code')
+                    elif action=='knowledge':
+                        self.send_data(knowledge.search(engine,project,data.get("query",""),
+                            data.get("kind",""),data.get("exclude",""),factory.home,data.get("offset",0),data.get("others",False)))
                     elif action=='production':
                         projects.conversation(project,session_id)
                         operation=data.get("action")

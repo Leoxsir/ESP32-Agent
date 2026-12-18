@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="forge-token" content="{{FORGE_TOKEN}}"><title>Forge · 研发工作台</title>
-<link rel="stylesheet" href="/style.css"><script src="/simulation.js" defer></script><script src="/app.js" defer></script><script src="/production.js" defer></script>
+<link rel="stylesheet" href="/style.css"><script src="/simulation.js" defer></script><script src="/app.js" defer></script><script src="/production.js" defer></script><script src="/knowledge.js" defer></script>
 </head>
 <body>
 <div class="workspace">
@@ -13,7 +13,7 @@
   <button id="new-chat" class="nav-action"><span>▧</span>新建对话 <kbd>⌘ N</kbd></button>
   <div class="sidebar-caption">项目 <button id="refresh-projects" title="刷新项目" class="icon-button">↻</button></div>
   <nav id="project-list" aria-label="项目列表"></nav>
-  <div class="sidebar-bottom"><button id="production-open" class="nav-action"><span>▦</span>生产管理</button><button id="eda-open" class="nav-action">◇ 嘉立创 EDA</button><button id="files-open" class="nav-action"><span>▤</span>项目资料与输出</button><button id="settings-open" class="nav-action"><span>⚙</span>模型与 API 设置</button><div class="local-state"><i></i>本地工作区 <span>v0.4</span></div></div>
+  <div class="sidebar-bottom"><button class="nav-action" id="kb-open"><span>▤</span>设计知识库</button><button id="production-open" class="nav-action"><span>▦</span>生产管理</button><button id="eda-open" class="nav-action">◇ 嘉立创 EDA</button><button id="files-open" class="nav-action"><span>▤</span>项目资料与输出</button><button id="settings-open" class="nav-action"><span>⚙</span>模型与 API 设置</button><div class="local-state"><i></i>本地工作区 <span>v0.4</span></div></div>
 </aside>
 <main class="center">
   <header class="conversation-header"><div class="breadcrumb"><span id="project-title">工作区</span><span class="separator">/</span><strong id="conversation-title">新对话</strong></div><button id="open-folder" class="icon-button" title="打开当前对话文件夹">▱</button></header>
@@ -23,6 +23,7 @@
     <div id="timeline"></div>
   </section>
   <section class="composer-area">
+    <button id="kb-hint" hidden></button>
     <div id="attachments" class="attachments"></div>
     <div class="composer">
       <textarea id="chat-input" aria-label="对话消息" rows="2" placeholder="描述你的需求，或输入 /design 开始三次审核…"></textarea>
@@ -209,5 +210,19 @@
     <div id="prod-results"></div>
   </section>
   <p id="prod-note" role="status"></p>
+</dialog>
+<dialog id="kb-dialog">
+  <header><h2>设计知识库</h2><button data-close="kb-dialog" class="icon-button" aria-label="关闭">×</button></header>
+  <div class="kb-tools">
+    <input id="kb-query" type="search" maxlength="1500" placeholder="搜索芯片型号、器件、网络或故障" aria-label="知识库搜索">
+    <select id="kb-kind" aria-label="类型"><option value="">全部类型</option><option>电路</option><option>器件</option><option>故障</option><option>维修</option><option>生产</option><option>资料</option><option>芯片</option></select>
+    <button id="kb-refresh" class="small-button primary">检索</button>
+  </div>
+  <label class="checkbox"><input id="kb-others" type="checkbox">同时检索本机其他项目的设计和故障经验</label>
+  <div id="kb-status" role="status"></div>
+  <div id="kb-results"></div>
+  <footer><span>仅在本地检索。选中引用并发送 /design 后，模型才会收到相应摘要。</span>
+    <button id="kb-prev" class="small-button">上一页</button><button id="kb-next" class="small-button">下一页</button>
+  </footer>
 </dialog>
 </body></html>

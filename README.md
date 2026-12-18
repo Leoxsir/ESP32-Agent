@@ -2,7 +2,7 @@
 
 **面向个人硬件开发者的本地研发工作台。** 从一段需求开始，逐步确认传感器、ESP32 裸芯片和引脚，再整理外围电路、BOM、固件草稿与上位机协议。每一步保留可回看的输入、输出和人工审核记录。
 
-[快速开始](#立即运行) · [可复现案例](#可复现案例) · [工作台指南](docs/workbench.md) · [图形化上位机](docs/workbench.md#graphical-host) · [无线采集](docs/workbench.md#wireless) · [多设备运维](docs/workbench.md#fleet) · [故障修正与回归](docs/workbench.md#repair) · [批量生产测试](docs/workbench.md#factory) · [生产管理](docs/workbench.md#production) · [传感器设计](docs/esp32-sensor-workflow.md) · [架构说明](docs/architecture.md) · [集成计划](docs/integrations.md) · [提交历史](https://github.com/Leoxsir/ESP32-Agent/commits/main/)
+[快速开始](#立即运行) · [可复现案例](#可复现案例) · [工作台指南](docs/workbench.md) · [图形化上位机](docs/workbench.md#graphical-host) · [无线采集](docs/workbench.md#wireless) · [多设备运维](docs/workbench.md#fleet) · [故障修正与回归](docs/workbench.md#repair) · [批量生产测试](docs/workbench.md#factory) · [生产管理](docs/workbench.md#production) · [设计知识库](docs/workbench.md#knowledge) · [传感器设计](docs/esp32-sensor-workflow.md) · [架构说明](docs/architecture.md) · [集成计划](docs/integrations.md) · [提交历史](https://github.com/Leoxsir/ESP32-Agent/commits/main/)
 
 ![白色三栏工作台，左侧为项目，中间为对话和终端，右侧为功能仿真和固件编辑器](docs/workbench-white-preview.jpg)
 
@@ -14,6 +14,7 @@
 | 已有数据手册 | 配置模型，登记资料来源，输入 `/design 设计一个温湿度采集节点，使用 I²C 并预留调试接口` | 分三次确认外设、引脚和完整连接表。缺少证据时先补资料并修订 |
 | 对比固件节拍 | 打开 [默认工程](projects/demo/firmware/main/main.c) 和 [环境采集工程](projects/p_20261102_164521_328f11/firmware/main/main.c) | 示例循环延时分别为 1000 ms 和 500 ms，遥测内容为运行时间 |
 | 排查板卡异常 | 串口监视器 → 功能验证 → 诊断 → [查看修改与复测流程](docs/workbench.md#repair) | 对照已审核网络、预览差异、备份和保存，按实际下载记录核对回归条件 |
+| 查找设计经验 | 左侧「设计知识库」或 `/knowledge ESP32-C3`，详见[检索与引用](docs/workbench.md#knowledge) | 查看审核方案、器件连接、串口故障、复测和生产异常，选择摘要加入新需求 |
 | 图形化生产管理 | 在「业务固件」配置并编译后进入「生产管理」，侧栏可查[本机批次](docs/workbench.md#production) | 多工位进度、通过率趋势、异常分类、Excel 明细和合格品二维码标签 |
 | 小批量烧录与验收 | 解压业务固件 product.zip，按 [生产指南](examples/product/FACTORY.md) 编译、生成批次清单并离线预检 | 核对芯片和 MAC，确认后分组并行写入，导出 HTML 与 JSON 报告 |
 | 管理多块板卡 | 解压采集应用的 product.zip，按 [操作指南](examples/product/FLEET.md) 登记设备并运行 `python3 fleet.py monitor` | 查看状态、历史曲线及维护记录，另可在终端预检 Wi-Fi 分批升级 |
@@ -224,6 +225,8 @@ python3 projects/demo/host/monitor.py
 同步约定见 [AGENTS.md](AGENTS.md)。本机 Codex 通过 GitHub 连接器同步，提交说明中的 `Local-Commit` 对应原始本地提交，发布前逐一比对文件树摘要，克隆仓库不会自动启用后台同步。运行数据、导入资料与打包结果留在本机。遇到远端分叉、验证失败或凭据不可用时暂停推送，保留本地改动。
 
 ### 近期更新
+
+- **2026-12-17**　第二十三阶段加入[本地设计知识库](docs/workbench.md#knowledge)。可检索芯片目录、项目资料、已审核电路、维修和批次异常。设计时自动提示历史线索，发送所选引用前重查来源。193 项测试通过，已用临时样例验证检索、引用与审核流程，未验证真实模型建议或实物效果。
 
 - **2026-12-17**　第二十二阶段加入[桌面生产管理](docs/workbench.md#production)。工作台与命令行共享本机台账，可配置工位和验收范围、核对 MAC 后启动批次、按批次导出 Excel 和合格品标签。186 项测试通过，已验证模拟双工位、工作簿读回与二维码解码，未实板烧录或实物打印。
 

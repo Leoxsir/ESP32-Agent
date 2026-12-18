@@ -110,3 +110,19 @@
 #prod-chart progress{width:52%}
 #prod-chart b{flex-shrink:0}
 #product-dialog footer{flex-wrap:wrap;gap:6px}
+#kb-dialog{width:890px;max-width:94vw;max-height:90vh;overflow:auto;color:#213344}
+#kb-dialog .kb-tools,.kb-line{display:flex;gap:9px;align-items:center}
+#kb-dialog .kb-tools input{min-width:80px;flex:1}
+#kb-dialog select{width:auto;min-width:115px}
+#kb-dialog .checkbox{color:#44596c;font-size:13px}
+#kb-status{font-size:12px;color:#586979;padding:5px 0 11px}
+#kb-results{max-height:55vh;overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#kb-results article{border:1px solid #dde6ec;border-radius:11px;padding:15px;overflow-wrap:anywhere;line-height:1.7;font-size:13px}
+.kb-line strong{flex:1}
+.kb-line button,.kb-badge{flex-shrink:0}
+.kb-badge{background:#e3f2ee;color:#096c5d;border-radius:5px;font-size:12px;padding:2px 7px}
+#kb-results small,.kb-references small{display:block;color:#667b8c;margin:6px 0}
+#kb-results .kb-match,#kb-results summary{color:#09695e}
+#kb-hint,.kb-run-hint{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border:0;border-radius:7px;background:#e8f6f1;color:#075c51;padding:8px 12px;margin:5px 0;text-align:left}
+.kb-references p{white-space:pre-wrap}
+@media(max-width:700px){#kb-results{grid-template-columns:1fr}}

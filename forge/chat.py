@@ -17,6 +17,7 @@ HELP = '''直接输入内容：与所选模型讨论需求、方案和调试问�
 /eda doctor       检查嘉立创 EDA 连接和版本
 /eda list         列出当前项目 hardware/eda 中的工程
 /eda inspect 路径  在临时副本中检查工程和板子
+/knowledge 关键词  检索当前项目的设计经验、故障与生产异常
 /search [关键词]   检索当前项目登记资料，翻页用 /search --offset 数字 关键词
 /design [需求]    直接使用 ESP32 三次审核设计 Skill
 /workflow NAME    选择流程：esp32-sensor-design / full-stack
@@ -192,6 +193,16 @@ class ChatSession:
     def command(self, text):
         command, _, argument = text.partition(" ")
         argument = argument.strip()
+        if command == "/knowledge":
+            from .knowledge import search
+            result=search(self.engine,self.project,argument)
+            lines=[f"本地知识库 · 匹配 {result['total']} 条，显示前 10 条"]
+            for row in result["items"][:10]:
+                lines.append(" · ".join([row["kind"],row["title"],row["source"]]))
+                lines.extend(row["lines"])
+                if row["usable"]:
+                    lines.append("在 /design 需求中引用 [[kb:"+row["key"]+"]]")
+            return "\n".join(lines)
         if command == "/chips":
             return chips.describe(argument)
         if command in ("/parts", "/datasheet"):

@@ -75,6 +75,7 @@ async function selectProject(id){
   await Promise.all([loadCode(),loadDesign(),refreshPorts()]);renderProjects();renderTerminal();
 }
 async function selectConversation(id){
+  window.resetKnowledgeHint?.();
   const c=await api(projectURL('conversations')+'/'+id);state.conversation=c;state.run=null;state.events=[];state.eventCursor=0;state.renderKey='';
   $('#conversation-title').textContent=c.title||'新对话';$('#conversation-title').title=c.directory||'';
   if(c.provider&&[...$('#provider').options].some(o=>o.value===c.provider))$('#provider').value=c.provider;
@@ -126,6 +127,7 @@ function renderRun(run,feedback,revisionStage){
   for(const event of state.events){const row=node('div',undefined,'activity-row');row.append(node('span',time(event.time),'event-time'));const tool=event.data.call?.name;const toolNames={'chips.list':'筛选乐鑫型号','parts.search':'查询器件库','datasheet.fetch':'下载厂商手册','eda.doctor':'检测 EDA 连接','eda.list':'列出 EDA 工程','eda.inspect':'检查 EDA 副本','sources.search':'检索项目资料','files.read':'读取资料','files.write':'保存产物','tasks.run':'运行检查','serial.capture':'采集串口','serial.replay':'回放日志'};row.append(node('span',event.data.summary||((eventNames[event.kind]||event.kind)+(tool?' · '+(toolNames[tool]||tool):event.data.step?' · '+event.data.step:''))));
     if(event.kind==='tool.result'||event.kind==='run.failed'){const details=node('details');details.dataset.key='event-'+event.seq;details.append(node('summary',' 查看结果'),node('pre',pretty(event.data)));row.append(details);}activity.append(row);}
   card.append(activity);
+  if(run.workflow==='esp32-sensor-design')window.knowledgeForRun?.(run,card);
   if(run.status==='waiting_approval'&&run.pending){
     const p=run.pending;const box=node('section',undefined,'review-box');box.append(node('h3',p.title||'请确认当前操作'));
     if(p.report)box.append(markdown(p.report));
@@ -341,6 +343,8 @@ async function runAction(run,action,body={}){
 async function send(command){
   const text=typeof command==='string'?command:$('#chat-input').value.trim();if(!text||state.busy)return;
   if(!state.conversation)await newConversation();
+  if(text.includes('[[kb:')&&!confirm('将所选历史摘要和出处随需求发送给本次设计使用的模型，可能包含其他项目的器件和电路信息。确认继续？'))return;
+  window.resetKnowledgeHint?.();
   if(text.startsWith('/code ')){await generateCodeDraft(text.slice(6));$('#chat-input').value='';return;}
   const project=state.project,session=state.conversation.id;
   if(typeof command!=='string')$('#chat-input').value='';

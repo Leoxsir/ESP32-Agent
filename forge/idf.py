@@ -186,6 +186,8 @@ class NativeIDF:
                 result=dict(action=action,ok=True,id=key,source_sha256=sha,target=target,kind=kind,
                             version=info["version"],path=str(build),files=images(build,target),port=port)
                 if action=="build":
+                    if kind=="product":
+                        result["product_id"]=json.loads((work/"product.json").read_text(encoding="utf-8"))["id"]
                     result["flasher_sha256"]=hashlib.sha256((build/"flasher_args.json").read_bytes()).hexdigest()
                     result["flash_args_sha256"]=flash_digest(build)
                     result["snapshot"]=fingerprint(work)
