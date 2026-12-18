@@ -214,3 +214,28 @@ python3 client.py --port PORT --period 3000
 ### 验证范围
 
 临时副本安装 pyserial 后运行 `python3 -B -m unittest discover -s tests`，151 项通过。另在桌面 Edge 用合成通道及模拟串口验证页面下载、曲线、CSV 往返、超限报警、采集应答、参数确认、错误恢复和重连。尚未验证 USB 实物热插拔、不同浏览器授权行为或长时间采集。
+
+<a id="wireless"></a>
+## 第十八阶段 · 无线采集与 OTA
+
+从「业务固件」选择通信方式。默认串口，新固件可额外启用 Wi-Fi 或 BLE 其中一种。目标按本机 ESP-IDF v6.1.1 的片上无线能力筛选，实际板卡须另行核对射频设计、引脚复用、天线及供电。有无线外接芯片的板卡仍需适配相应驱动。
+
+| 编译目标 | 串口 | Wi-Fi / OTA | BLE |
+|---|---|---|---|
+| ESP32、S3、S31、C2、C3、C5、C6、C61 | 支持 | 支持 | 支持 |
+| S2 | 支持 | 支持 | 无 |
+| H2 | 支持 | 无 | 支持 |
+| P4 | 支持 | 无 | 无 |
+
+### 接入流程
+
+1. 核对实际 Flash 至少 4 MB 并备份旧分区。选择后点「归档源码与上位机」，解压 product.zip，按[随包无线操作指南](../examples/wireless/WIRELESS.md)准备依赖。用相同配置编译，首次用 USB 下载。Wi-Fi 启用后需另测 ADC 资源冲突和采集稳定性。
+2. Wi-Fi 版使用独立的本地终端配网。setup 通过 USB 写入设备身份和网络设置，discover 被动接收局域网公告，monitor 使用[ESP HTTPS Server](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/protocols/esp_https_server.html)和双向证书验证。私钥目录放在工程及同步目录外。设备端按 SDK 默认配置使用普通 NVS，未开启硬件加密，未配置可信时钟的设备不能依赖证书到期自动撤销旧客户端。替换身份时请重新配网。
+3. BLE 版由 NimBLE 广播产品服务。首次配对从 USB 查看一次性 PIN。电脑端运行 gateway.py monitor，由 Bleak 查找匹配的 GATT 服务与设备名。不同系统的配对提示和访问权限可能不同。
+4. 使用网关自动打开的本机网址，点「连接无线网关」监测、调参、报警或导出 CSV。直接打开磁盘上的 dashboard.html 仍使用 Web Serial。网关页面断开只停止该页面接收，退出网关进程才能停止其无线连接和 MQTT 转发。
+5. 需要 MQTT 时给 monitor 指定服务器，网关通过 [Paho MQTT](https://eclipse.dev/paho/files/paho.mqtt.python/html/client.html) 转发数据。MQTT 发布由电脑执行，未启用设备直连或远程命令订阅。
+6. Wi-Fi 版本可用 gateway.py ota 更新应用镜像。升级后核实数据和功能，再于新应用启动后 180 秒内显式 confirm。未确认会尝试[回滚](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/system/ota.html)。此功能不更新引导程序或分区表，不替代固件签名验证。请保留 USB 恢复途径。
+
+### 验证记录
+
+在装有 pyserial 和 cryptography 的临时副本中运行 `python3 -B -m unittest discover -s tests`，160 项通过。使用独立合成通道配置，ESP-IDF v6.1.1 完成上表 9 个 Wi-Fi 和 9 个 BLE 目标编译，核对 63 个镜像文件及 Wi-Fi 应用配置标识。单元测试覆盖本机双向 TLS 握手与错误证书拒绝、模拟配网、BLE 分块、MQTT 转发和 OTA 上传前检查。Edge 连接本机网关与模拟设备，验证采集及调参。未在真实板卡烧录、配对、联网、执行 OTA 或回滚，也未连接外部 MQTT 服务。

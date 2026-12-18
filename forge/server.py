@@ -6,7 +6,7 @@ import secrets
 import threading
 import tempfile
 from pathlib import Path
-from . import peripherals, product
+from . import peripherals, product, wireless
 from .drawing import approved_results
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
@@ -102,6 +102,7 @@ def create_server(root, port=8765):
         if action=="plan":
             for row in spec["rows"]:
                 row["acquisition"]=product.MODES.get(row["mode"])
+            spec["transports"]=wireless.profiles(spec["target"])
             return spec
         if spec["token"]!=data.get("token"):
             raise ValueError("外设方案已变化，请重新查看清单")

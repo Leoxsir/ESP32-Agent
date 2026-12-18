@@ -58,6 +58,11 @@
   <header><h2>业务固件 · 周期采集</h2><button data-close="product-dialog" class="icon-button">×</button></header>
   <p id="product-context"></p>
   <p>仅勾选已核对实际接线的输入。烧录后上电自动采集，未勾选的器件不会生成业务驱动。</p>
+  <label>通信方式<select id="product-transport"></select></label>
+  <div id="radio-options" hidden>
+    <p id="radio-tip"></p>
+    <label><input id="radio-flash" type="checkbox">已核对实物 Flash 至少 4 MB、无线电路和天线，已备份原分区</label>
+  </div>
   <div id="product-channels"></div>
   <label>默认轮间等待（毫秒）<input type="number" min="1000" max="60000" id="product-period" value="2000"></label>
   <footer><button id="product-dashboard" class="small-button">下载图形上位机</button><button id="product-source" class="small-button">归档源码与上位机</button><button id="product-build" class="small-button primary">ESP-IDF 编译与下载</button></footer>

@@ -538,6 +538,16 @@ async function openProduct(){
   let old=selectedProduct()?.options;
   try{old=old||JSON.parse(localStorage.getItem(key));}catch{}
   $('#product-period').value=old?.period||2000;
+  const transport=$('#product-transport'),flash=$('#radio-flash');
+  const names={serial:'USB 串口',wifi:'Wi-Fi + 串口 · 双分区 OTA',ble:'BLE + 串口 · NimBLE'};
+  transport.replaceChildren(...plan.transports.map(k=>new Option(names[k],k)));
+  transport.value=plan.transports.includes(old?.transport)?old.transport:'serial';
+  function updateRadio(){
+    $('#radio-options').hidden=transport.value==='serial';
+    $('#radio-tip').textContent=(transport.value==='wifi'?'先用 USB 烧录和配网。首次写入改变分区。':'首次配对需要查看 USB 串口显示的动态 PIN。')+' 归档源码后按 WIRELESS.md 启动网关，可选 MQTT 转发。';
+    flash.checked=false;
+  }
+  updateRadio();transport.onchange=()=>{invalidate();updateRadio();};flash.onchange=invalidate;
   const controls=[];
   for(const row of plan.rows){
     const label=node('label'),check=node('input'),address=node('select');
@@ -560,13 +570,13 @@ async function openProduct(){
     try{
       msg.textContent='';
       const channels=controls.filter(c=>c.check.checked).map(({row,address})=>({slot:row.slot,address:address.value?Number(address.value):null}));
-      const options={period:Number($('#product-period').value),channels};
+      const options={period:Number($('#product-period').value),channels,transport:transport.value,flash4:flash.checked};
       const base={kind:'product',token:plan.token,options};
       const config=await peripheralAPI('configure',base);
       if(session!==state.conversation?.id||project!==state.project||!$('#product-dialog').open)return;
       const request={...base,product_id:config.id};
       productSelection={...request,session};
-      try{localStorage.setItem(key,JSON.stringify(options));}catch{}
+      try{localStorage.setItem(key,JSON.stringify({...options,flash4:false}));}catch{}
       if(action==='build'){
         $('#product-dialog').close();await idfOpen();
         $('#idf-kind').value='product';$('#idf-target').value=plan.target;idfState();
@@ -639,7 +649,7 @@ async function idfRun(action){
   const kind=$('#idf-kind').value,target=$('#idf-target').value,port=$('#idf-port').value;
   if(kind==='firmware'&&(state.code?.dirty||[...state.codeCache].some(([k,v])=>k.startsWith(project+':')&&v.dirty)))throw Error('请先保存固件编辑器中的修改。');
   const build=idfBuilds.get(project);
-  if(action==='flash'&&!confirm('确认写入 '+target+' · '+port+'？\n固件来源为 '+(kind==='bringup'?'板卡自检':kind==='peripherals'?'外设验收':kind==='product'?'业务固件（上电后自动采集）':'当前项目')+'。请核对实际芯片和端口，现有固件和分区数据可能被覆盖。'))return;
+  if(action==='flash'&&!confirm('确认写入 '+target+' · '+port+'？\n固件来源为 '+(kind==='bringup'?'板卡自检':kind==='peripherals'?'外设验收':kind==='product'?'业务固件（'+(selectedProduct()?.options.transport||'serial')+'，上电后自动采集）':'当前项目')+'。请核对实际芯片和端口，现有固件和分区数据可能被覆盖。'))return;
   const job=await api(projectURL(['peripherals','product'].includes(kind)?'peripherals':'idf'),{...(kind==='product'?selectedProduct():{}),action,session_id,kind,target,port,token:activePlan?.token,confirm:build?.id,monitor:$('#idf-monitor').checked,baud:115200});
   if(action==='build')idfBuilds.delete(project);
   state.terminalJobs.set(project,{id:job.id,cursor:0,done:false,idf:true});

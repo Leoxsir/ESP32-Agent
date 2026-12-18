@@ -24,7 +24,7 @@ class ProductTests(unittest.TestCase):
     def test_dashboard_contains_only_selected_display_and_protocol_fields(self):
         page=dashboard(self.cfg)
         payload=page.split("const cfg=",1)[1].split(";\n",1)[0]
-        self.assertEqual(json.loads(payload),{k:self.cfg[k] for k in ("id","target","channels","period")})
+        self.assertEqual(json.loads(payload),dict(transport="serial",**{k:self.cfg[k] for k in ("id","target","channels","period")}))
         self.assertNotIn("BME280",page)
         self.assertNotIn("__FORGE_CONFIG__",page)
         self.assertNotIn("<script src=",page)

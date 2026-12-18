@@ -40,6 +40,10 @@ def stage_assets():
         target=stage/"examples/product"/name
         target.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(source,target)
+    for name in ("wifi.h","ble.h","radio.h","gateway.py","WIRELESS.md"):
+        target=stage/"examples/wireless"/name
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(ROOT/"examples/wireless"/name,target)
     index = stage / "projects/demo/sources/index.json"
     index.parent.mkdir(parents=True, exist_ok=True)
     index.write_text("[]\n", encoding="utf-8")

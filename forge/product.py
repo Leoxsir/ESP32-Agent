@@ -2,6 +2,7 @@
 import hashlib
 import json
 from .runtime import resource_root
+from . import wireless
 
 MODES = {2:"按键电平",3:"ADC 原始码",7:"温湿度与 CRC"}
 
@@ -39,9 +40,19 @@ def configure(spec, options):
     config=dict(target=spec["target"],design=spec["token"],revision=spec["revision"],run=spec["run"],
                 period=period,channels=[channels[i] for i in sorted(channels)],
                 excluded=[r["ref"] for r in spec["rows"] if r["slot"] not in channels])
+    transport=options.get("transport","serial")
+    if transport not in wireless.profiles(spec["target"]):
+        raise ValueError("该芯片不支持所选的内置无线模式")
+    if transport!="serial":
+        if options.get("flash4") is not True:
+            raise ValueError("无线版本需要确认实物 Flash 至少 4 MB，首次下载会改变分区")
+        config["transport"]=transport
     digest=hashlib.sha256(json.dumps(config,sort_keys=True).encode())
     for name in ("inputs.h","main.c"):
         digest.update((resource_root()/"examples/product"/name).read_bytes())
+    if transport!="serial":
+        for name in ("radio.h",transport+".h"):
+            digest.update(wireless.source(name))
     config["id"]=digest.hexdigest()[:20]
     return config
 
@@ -50,6 +61,7 @@ def dashboard(config):
     template=(resource_root()/"examples/product/dashboard.html").read_text(encoding="utf-8")
     # Include only display and wire protocol fields. Treat all design labels as data.
     view={key:config[key] for key in ("id","target","period","channels")}
+    view["transport"]=config.get("transport","serial")
     payload=json.dumps(view,ensure_ascii=True,separators=(",",":")).replace("<","\\u003c")
     return template.replace("__FORGE_CONFIG__",payload)
 
@@ -74,6 +86,10 @@ def generate(folder,config):
     (folder/"CMakeLists.txt").write_text('cmake_minimum_required(VERSION 3.22)\n'
         'include($ENV{IDF_PATH}/tools/cmake/project.cmake)\nidf_build_set_property(MINIMAL_BUILD ON)\n'
         'project(forge_product)\n')
+    if "transport" in config:
+        wireless.integrate(folder,config)
+        for name in ("gateway.py","WIRELESS.md"):
+            (folder/name).write_bytes(wireless.source(name))
     (folder/"product.json").write_text(json.dumps(config,ensure_ascii=False,indent=2),encoding="utf-8")
     client=base/"examples/product/client.py"
     if not client.exists():
@@ -82,6 +98,7 @@ def generate(folder,config):
     (folder/"dashboard.html").write_text(dashboard(config),encoding="utf-8")
     (folder/"README.md").write_text(
         "# 采集固件\n\n目标芯片 "+config["target"]+"，配置 "+config["id"]+"。通道见 product.json。\n\n"
+        "无线工程请先阅读 WIRELESS.md。\n\n"
         "在已激活的 ESP-IDF 环境中运行 `idf.py -D IDF_TARGET="+config["target"]+" build`。"
         "核对引脚、电源和实际板卡，备份数据后再烧录。上电自动采集。\n\n"
         "图形上位机可用桌面 Chrome 或 Edge 打开 dashboard.html。请先关闭其他串口监视器。"

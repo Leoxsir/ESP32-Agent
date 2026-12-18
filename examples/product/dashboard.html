@@ -74,6 +74,7 @@ summary{cursor:pointer;color:#485e60;font-size:12px}
 'use strict';
 const cfg=__FORGE_CONFIG__;
 const $=id=>document.getElementById(id);
+const bridge=location.hostname==='127.0.0.1'&&/^\/[0-9a-f]{48}\/$/.test(location.pathname)&&['wifi','ble'].includes(cfg.transport);
 const channels=new Map(cfg.channels.map(c=>[c.slot,c]));
 const fields={2:['level'],3:['adc_raw'],7:['temperature_c','humidity_pct']};
 const info={level:['按键','电平','#ac611d',0,1],adc_raw:['ADC','原始码','#6751af',0,65535],
@@ -95,7 +96,7 @@ function state(text){$('state').textContent=text;$('state').dataset.live=String(
 function controls(){
   const live=mode==='live',history=mode==='history';
   $('connect').disabled=history||mode==='choosing'||mode==='closing';
-  $('connect').textContent=live?'断开':'连接串口';
+  $('connect').textContent=live?'断开':bridge?'连接无线网关':'连接串口';
   $('retry').disabled=history;
   $('demo').disabled=$('import').disabled=live||mode!=='idle';
   $('sample').disabled=$('set').disabled=$('delay').disabled=!live||!ready||!!pending;
@@ -272,16 +273,44 @@ async function listen(port,run){
   }
   selected=null;mode='idle';state('未连接');controls();render();
 }
+function gatewayPort(){
+  return {
+    async open(){
+      const controller=new AbortController();
+      this.stop=()=>controller.abort();
+      this.readable=new ReadableStream({
+        async pull(sink){
+          const response=await fetch('frames',{signal:controller.signal,cache:'no-store'});
+          if(!response.ok)throw Error('网关等待板卡');
+          const data=await response.arrayBuffer();
+          if(!controller.signal.aborted)sink.enqueue(new Uint8Array(data));
+          await new Promise(resolve=>setTimeout(resolve,250));
+        },
+        cancel(){controller.abort();}
+      });
+      this.writable=new WritableStream({async write(data){
+        const r=await fetch('command',{method:'POST',body:data,signal:controller.signal});
+        if(!r.ok)throw Error('网关未接受命令');
+      }});
+    },
+    async close(){this.stop();}
+  };
+}
+if(bridge){
+  $('retry').checked=true;
+  $('meta').textContent+='  /  '+cfg.transport.toUpperCase();
+  document.querySelector('.hint').textContent='无线网关 · 仅本机访问。数据仅保留在本页，关闭前请导出 CSV。';
+}
 $('connect').onclick=async()=>{
   if(mode==='live'){
     mode='closing';attempt++;state('正在断开');controls();
     if(reader)await reader.cancel().catch(()=>{});
     return;
   }
-  if(!navigator.serial){notice('当前浏览器没有串口接口，请用桌面 Chrome 或 Edge 打开本地文件。');return;}
+  if(!bridge&&!navigator.serial){notice('当前浏览器没有串口接口，请用桌面 Chrome 或 Edge 打开本地文件。');return;}
   if(!replaceOK())return;
   mode='choosing';controls();
-  try{selected=await navigator.serial.requestPort();}
+  try{selected=bridge?gatewayPort():await navigator.serial.requestPort();}
   catch{mode='idle';controls();return;}
   clear();mode='live';origin='live';$('source').textContent='实时监测';state('正在连接');controls();
   await listen(selected,++attempt);

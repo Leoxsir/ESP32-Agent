@@ -48,3 +48,9 @@ projects/demo/hardware/eda/
 !examples/product/dashboard.html
 !examples/product/main.c
 !examples/product/inputs.h
+!examples/wireless/
+!examples/wireless/ble.h
+!examples/wireless/wifi.h
+!examples/wireless/radio.h
+!examples/wireless/gateway.py
+!examples/wireless/WIRELESS.md
