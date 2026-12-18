@@ -522,13 +522,79 @@ async function openPeripherals(){
   modal('peripheral-dialog');
 }
 $('#peripheral-open').onclick=()=>openPeripherals().catch(showError);
+let productSelection=null;
+function selectedProduct(){
+  return planCurrent()&&productSelection?.session===activePlan.session&&productSelection?.token===activePlan.token?productSelection:null;
+}
+async function openProduct(){
+  const session=state.conversation.id,project=state.project;
+  const plan=await peripheralAPI('plan');
+  if(session!==state.conversation?.id||project!==state.project)return;
+  activePlan={...plan,project,session};
+  const box=$('#product-channels'),msg=$('#product-message'),live=$('#product-live');
+  box.replaceChildren();msg.textContent='';live.textContent='';
+  $('#product-context').textContent=plan.chip+' · '+plan.target+' · 设计版本 '+plan.revision;
+  const key='forge-acquisition:'+session+':'+plan.token;
+  let old=selectedProduct()?.options;
+  try{old=old||JSON.parse(localStorage.getItem(key));}catch{}
+  $('#product-period').value=old?.period||2000;
+  const controls=[];
+  for(const row of plan.rows){
+    const label=node('label'),check=node('input'),address=node('select');
+    check.type='checkbox';check.disabled=!row.acquisition;
+    const saved=old?.channels?.find(c=>c.slot===row.slot);
+    check.checked=!!saved&&!check.disabled;
+    const description=row.acquisition?row.acquisition+' · GPIO '+row.gpios.join(' / '):'未适配持续采集';
+    label.append(check,node('span',row.ref+' · '+row.mpn+' · '+description));
+    if(row.mode===7){
+      address.add(new Option('请选择实际地址',''));
+      for(const v of [68,69])address.add(new Option('0x'+v.toString(16),String(v)));
+      address.value=String(saved?.address||'');
+      label.append(address);
+    }
+    box.append(label);controls.push({row,check,address});
+  }
+  function invalidate(){productSelection=null;live.textContent='';msg.textContent='';}
+  box.onchange=invalidate;$('#product-period').oninput=invalidate;
+  async function run(action){
+    try{
+      msg.textContent='';
+      const channels=controls.filter(c=>c.check.checked).map(({row,address})=>({slot:row.slot,address:address.value?Number(address.value):null}));
+      const options={period:Number($('#product-period').value),channels};
+      const base={kind:'product',token:plan.token,options};
+      const config=await peripheralAPI('configure',base);
+      if(session!==state.conversation?.id||project!==state.project||!$('#product-dialog').open)return;
+      const request={...base,product_id:config.id};
+      productSelection={...request,session};
+      try{localStorage.setItem(key,JSON.stringify(options));}catch{}
+      if(action==='build'){
+        $('#product-dialog').close();await idfOpen();
+        $('#idf-kind').value='product';$('#idf-target').value=plan.target;idfState();
+      }else if(action==='generate'){
+        const saved=await peripheralAPI(action,request);
+        msg.textContent='已归档至对话产物 · '+saved.file+' · 配置 '+config.id;
+      }else{
+        const port=$('#serial-port').value,connection=lastConnections.get(project);
+        if(!connection||!state.serialConnected||port==='SIM0')throw Error('请先连接目标板卡串口');
+        const period=Number($('#product-delay').value);
+        if(action==='set_period'&&!confirm('确认将 '+port+' 的轮间等待临时调整为 '+period+' ms？'))return;
+        await peripheralAPI(action,{...request,port,connection,period});
+        live.textContent='等待匹配的设备回包…';await pollSerial();
+      }
+    }catch(error){msg.textContent=error.message;}
+  }
+  for(const [id,action] of [['source','generate'],['build','build'],['sample','sample'],['set','set_period']])
+    $('#product-'+id).onclick=()=>run(action);
+  modal('product-dialog');
+}
+$('#product-open').onclick=()=>openProduct().catch(showError);
 function idfState(){
   const build=idfBuilds.get(state.project),target=$('#idf-target').value,kind=$('#idf-kind').value;
   const match=build&&build.target===target&&build.kind===kind;
   const busy=state.terminalJobs.get(state.project);
   $('#idf-status').textContent=sdkInfo?sdkInfo.version+' · '+sdkInfo.targets.length+' 个目标 · '+state.project:'请先检测 SDK 和工具目录。';
-  const invalid=kind==='peripherals'&&(!planCurrent()||activePlan.target!==target);
-  if(invalid)$('#idf-status').textContent=planCurrent()?'请检测 SDK 并选择 '+activePlan.target:'请从「外设验收」打开已审核设计。';
+  const invalid=['peripherals','product'].includes(kind)&&(!planCurrent()||activePlan.target!==target||(kind==='product'&&!selectedProduct()));
+  if(invalid)$('#idf-status').textContent=kind==='product'&&!selectedProduct()?'请从「业务固件」选择采集通道。':planCurrent()?'请检测 SDK 并选择 '+activePlan.target:'请从「外设验收」打开已审核设计。';
   $('#idf-build').disabled=invalid||!sdkInfo||!target||Boolean(busy&&!busy.done);
   $('#idf-flash').disabled=$('#idf-build').disabled||!match||!$('#idf-port').value||state.serialConnected;
   $('#idf-build-info').textContent=match?'已编译 '+build.target+' · '+Object.keys(build.files).length+' 个镜像 · '+build.path:'下载前请编译当前目标。自检固件使用默认控制台，串口参数 115200。';
@@ -559,7 +625,7 @@ $('#idf-detect').onclick=async()=>{
     const target=$('#idf-target');
     target.replaceChildren(new Option('请选择目标芯片',''));
     for(const name of result.targets)target.add(new Option(name,name));
-    target.value=$('#idf-kind').value==='peripherals'&&planCurrent()?activePlan.target:idfBuilds.get(state.project)?.target||'';
+    target.value=['peripherals','product'].includes($('#idf-kind').value)&&planCurrent()?activePlan.target:idfBuilds.get(state.project)?.target||'';
   }catch(error){$('#idf-error').textContent=error.message;}
   finally{button.disabled=false;idfState();}
 };
@@ -568,8 +634,8 @@ async function idfRun(action){
   const kind=$('#idf-kind').value,target=$('#idf-target').value,port=$('#idf-port').value;
   if(kind==='firmware'&&(state.code?.dirty||[...state.codeCache].some(([k,v])=>k.startsWith(project+':')&&v.dirty)))throw Error('请先保存固件编辑器中的修改。');
   const build=idfBuilds.get(project);
-  if(action==='flash'&&!confirm('确认写入 '+target+' · '+port+'？\n固件来源为 '+(kind==='bringup'?'板卡自检':kind==='peripherals'?'外设验收':'当前项目')+'。请核对实际芯片和端口，现有固件和分区数据可能被覆盖。'))return;
-  const job=await api(projectURL(kind==='peripherals'?'peripherals':'idf'),{action,session_id,kind,target,port,token:activePlan?.token,confirm:build?.id,monitor:$('#idf-monitor').checked,baud:115200});
+  if(action==='flash'&&!confirm('确认写入 '+target+' · '+port+'？\n固件来源为 '+(kind==='bringup'?'板卡自检':kind==='peripherals'?'外设验收':kind==='product'?'业务固件（上电后自动采集）':'当前项目')+'。请核对实际芯片和端口，现有固件和分区数据可能被覆盖。'))return;
+  const job=await api(projectURL(['peripherals','product'].includes(kind)?'peripherals':'idf'),{...(kind==='product'?selectedProduct():{}),action,session_id,kind,target,port,token:activePlan?.token,confirm:build?.id,monitor:$('#idf-monitor').checked,baud:115200});
   if(action==='build')idfBuilds.delete(project);
   state.terminalJobs.set(project,{id:job.id,cursor:0,done:false,idf:true});
   $('#idf-dialog').close();
@@ -705,12 +771,28 @@ async function pollSerial(){
           [5,6].includes(latest.probe.mode)?' · 四字节一致':' · 返回值 '+latest.value):''):'尚未探测';
     }
   }
-  const alerts=Object.keys(b?.events||{}).length+Number(t?.status==='failed')+Number(Boolean(b?.stale));
+  if($('#product-dialog').open&&t?.mode==='product'&&result.session_id===state.conversation?.id&&selectedProduct()?.product_id===t.config.id){
+    const lines=[comparison(t)];
+    for(const [slot,r] of Object.entries(t.readings||{})){
+      const value=r.temperature_c!==undefined?r.temperature_c+' °C · '+r.humidity_pct+' %RH':r.level!==undefined?'电平 '+r.level:'ADC '+r.adc_raw;
+      lines.push(r.ref+' · '+value);
+    }
+    if(t.error)lines.push('错误详情 '+JSON.stringify(t.error));
+    $('#product-live').textContent=lines.join('\n');
+  }
+  const alerts=Object.keys(b?.events||{}).length+Object.keys(b?.product?.errors||{}).length+Number(Boolean(b?.product?.stale))+Number(t?.status==='failed')+Number(Boolean(b?.stale));
   $('#diagnose').disabled=!result.connection||result.session_id!==state.conversation?.id;
   $('#diagnose').textContent=alerts?'诊断 · '+alerts+' 项':'诊断';
   $('#bench-open').disabled=!result.connected||t?.status==='running'||result.session_id!==state.conversation?.id;
   $('#bench-strip').hidden=state.terminalTab!=='serial'||!result.connected;
   $('#bench-live').textContent=s?s.target+' · '+(s.uptime_ms/1000).toFixed(1)+' s · 堆 '+s.heap_bytes+' B · Flash '+s.flash_bytes+' B'+(b.stale?' · 遥测超时':''):'可发送命令或启动功能验证';
+  if(b?.product){
+    const p=b.product;
+    const value=p.rc!==undefined?'采集错误 '+p.rc:p.temperature_c!==undefined?p.temperature_c+' °C · '+p.humidity_pct+' %RH':
+        p.adc_raw!==undefined?'ADC '+p.adc_raw:p.level!==undefined?'电平 '+p.level:'等待首轮采集';
+    $('#bench-live').textContent=[p.target,'采集固件 '+p.plan.slice(0,8),p.period_ms+' ms',
+        p.slot!==undefined?'通道 '+p.slot:'',value,p.recovered?'已恢复':'',p.stale?'遥测超时':''].filter(Boolean).join(' · ');
+  }
   $('#bench-status').dataset.state=t?.status||'';
   $('#bench-status').textContent=t?comparison(t):'';
 }

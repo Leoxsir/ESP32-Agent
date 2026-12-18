@@ -4,6 +4,7 @@ import secrets
 import re
 import time
 from .diagnostics import observe
+from . import product_client
 
 
 class Bench:
@@ -17,8 +18,10 @@ class Bench:
         self.received=0
         self.events={}
         self.probes={}
+        self.product=None
+        self.product_time=None
 
-    def begin(self,mode,target=None,command=None,expected=None,probe=None):
+    def begin(self,mode,target=None,command=None,expected=None,probe=None,config=None,period=None):
         if self.pending():
             raise ValueError("已有验证在运行")
         seq=secrets.randbelow(999999999)+1
@@ -30,6 +33,9 @@ class Bench:
         elif mode=="probe" and probe:
             command="PROBE {token} {slot} {arg} ".format(**probe)+str(seq)
             expected=None
+        elif mode=="product" and config:
+            command=product_client.command(seq,config["id"],period)
+            expected=None
         elif mode=="match":
             if not all(isinstance(s,str) and s.strip() and len(s.encode())<=512
                        and "\n" not in s and "\r" not in s for s in (command,expected)):
@@ -40,6 +46,8 @@ class Bench:
                        seq=seq,checks={},samples=0)
         if mode=="probe":
             self.test["probe"]=probe
+        if mode=="product":
+            self.test.update(config=config,period=period)
         self.start=time.monotonic()
         self.discard=self.discard or bool(self.buffer)
         self.buffer=""
@@ -58,7 +66,7 @@ class Bench:
             self.archive(self.test)
 
     def tick(self):
-        if self.pending() and time.monotonic()-self.start>=5:
+        if self.pending() and time.monotonic()-self.start>=(20 if self.test["mode"]=="product" else 5):
             self.finish(False,"等待有效回包超时")
 
     def feed(self,text):
@@ -73,6 +81,47 @@ class Bench:
                     self.line(self.buffer.strip())
                 self.discard=False
                 self.buffer=""
+
+    def product_frame(self,frame,p):
+        if (type(frame.get("version")) is not int or frame["version"]!=1
+                or not isinstance(p.get("plan"),str) or not re.fullmatch("[a-f0-9]{20}",p["plan"])
+                or not isinstance(p.get("target"),str) or not re.fullmatch("esp32[a-z0-9]{0,8}",p["target"])
+                or type(p.get("period_ms")) is not int or not 1000<=p["period_ms"]<=60000
+                or type(frame.get("timestamp_ms")) is not int or frame["timestamp_ms"]<0
+                or type(p.get("uptime_ms")) is not int or p["uptime_ms"]!=frame["timestamp_ms"]
+                or type(frame.get("seq")) is not int or frame["seq"]<0):
+            return
+        typ=frame.get("type")
+        sample={k:p[k] for k in ("target","plan","period_ms","uptime_ms")}
+        if typ in ("telemetry","error"):
+            if type(p.get("slot")) is not int or not 0<=p["slot"]<10000:
+                return
+            sample["slot"]=p["slot"]
+            if typ=="error":
+                if type(p.get("rc")) is not int or not p["rc"]:
+                    return
+                sample["rc"]=p["rc"]
+            else:
+                if not product_client.valid_reading(p,p.get("mode")):
+                    return
+                for k in {2:["level"],3:["adc_raw"],7:["temperature_c","humidity_pct"]}[p["mode"]]:
+                    sample[k]=p[k]
+                sample["recovered"]=p.get("recovered") is True
+        elif typ!="hello":
+            return
+        errors={}
+        if self.product and self.product["plan"]==p["plan"] and typ!="hello" and p["uptime_ms"]>=self.product["uptime_ms"]:
+            errors=self.product["errors"].copy()
+        if typ=="error" and len(errors)<16:
+            errors[str(p["slot"])]=p["rc"]
+        if typ=="telemetry":
+            errors.pop(str(p["slot"]),None)
+        sample["errors"]=errors
+        self.sample=None
+        self.last=None
+        self.probes.clear()
+        self.product=sample
+        self.product_time=time.monotonic()
 
     def line(self,line):
         observe(self.events,line)
@@ -106,7 +155,14 @@ class Bench:
             frame=json.loads(line)
         except (ValueError,RecursionError):
             return
+        if self.pending() and test["mode"]=="product":
+            result=product_client.consume(test,frame)
+            if result:
+                self.finish(*result)
         p=frame.get("payload")
+        if isinstance(p,dict) and p.get("app")=="forge_product":
+            self.product_frame(frame,p)
+            return
         if type(frame.get("version")) is not int or frame.get("version")!=1 or not isinstance(p,dict) or p.get("app")!="forge_bringup":
             return
         if any(type(frame.get(k)) is not int or frame[k]<0 for k in ("seq","timestamp_ms")):
@@ -124,6 +180,7 @@ class Bench:
             self.probes.clear()
             if self.pending() and test["mode"]=="probe":
                 self.finish(False,"检测到板卡重启或固件变化")
+        self.product=None
         self.received+=1
         self.last=time.monotonic()
         self.sample={k:p[k] for k in ("uptime_ms","flash_bytes","heap_bytes","cores","target")}
@@ -159,5 +216,9 @@ class Bench:
             self.finish(True,"请求应答和连续两帧遥测通过")
 
     def snapshot(self):
-        return dict(probes=self.probes.copy(),events=self.events.copy(),sample=self.sample,received=self.received,test=self.test,
+        product=None
+        if self.product:
+            age=time.monotonic()-self.product_time
+            product=dict(self.product,stale=age>self.product["period_ms"]/1000+5)
+        return dict(product=product,probes=self.probes.copy(),events=self.events.copy(),sample=self.sample,received=self.received,test=self.test,
                     stale=self.last is not None and time.monotonic()-self.last>3)

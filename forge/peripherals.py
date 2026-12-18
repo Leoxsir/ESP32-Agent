@@ -95,6 +95,7 @@ def generate(folder, spec):
         table.append("    {%d,%d,%d,%d}," % tuple(args))
     if not table:
         raise ValueError("审核方案中没有外设，请使用板卡自检")
+    (main/"inputs.h").write_bytes((base.parent/"product/inputs.h").read_bytes())
     template = (base/"main/probes.h.in").read_text(encoding="utf-8")
     header = template.replace("@TOKEN@",spec["token"]).replace("@TABLE@", "\n".join(table))
     (main/"probes.h").write_text(header,encoding="utf-8")

@@ -48,3 +48,11 @@
 #peripheral-rows select+input{width:70%}
 #peripheral-dialog footer{flex-wrap:wrap;gap:6px}
 #peripheral-message,.probe-result{color:#23518e}
+#product-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto;overflow-wrap:anywhere}
+#product-dialog label{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px;padding:9px 0}
+#product-dialog input,#product-dialog select{width:auto;max-width:150px;padding:6px;border:1px solid #ccd5df;border-radius:6px;margin:0}
+#product-dialog input[type=checkbox]{flex:none;width:16px;height:16px}
+#product-channels label:has(:disabled){color:var(--muted)}
+#product-channels label{border-bottom:1px solid var(--line)}
+#product-control{background:#f4f7fa;padding:14px;border-radius:10px;margin-top:12px}
+#product-live,#product-message{white-space:pre-wrap;color:#23518e;line-height:1.6}

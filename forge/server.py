@@ -6,7 +6,7 @@ import secrets
 import threading
 import tempfile
 from pathlib import Path
-from . import peripherals
+from . import peripherals, product
 from .drawing import approved_results
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
@@ -100,9 +100,33 @@ def create_server(root, port=8765):
             spec=peripherals.plan(results,run_id,run["revision"])
         action=data.get("action")
         if action=="plan":
+            for row in spec["rows"]:
+                row["acquisition"]=product.MODES.get(row["mode"])
             return spec
         if spec["token"]!=data.get("token"):
             raise ValueError("外设方案已变化，请重新查看清单")
+        if data.get("kind")=="product":
+            config=product.configure(spec,data.get("options"))
+            if action=="configure":
+                return config
+            if config["id"]!=data.get("product_id"):
+                raise ValueError("采集配置已变化，请重新确认")
+            if action in ("sample","set_period"):
+                if action=="set_period" and type(data.get("period")) is not int:
+                    raise ValueError("请输入轮间等待时间")
+                return serials.verify(project,session,dict(data,mode="product",target=spec["target"],
+                    period=data.get("period") if action=="set_period" else None),config=config)
+            if action not in ("generate","build","flash"):
+                raise ValueError("无效的产品操作")
+            with tempfile.TemporaryDirectory() as tmp:
+                folder=Path(tmp)
+                product.generate(folder,config)
+                if action=="generate":
+                    path=projects.archive(project,session,"outputs","product.zip",peripherals.bundle(folder))
+                    return dict(file=path.name)
+                if data.get("target")!=config["target"]:
+                    raise ValueError("编译目标必须与设计一致")
+                return native.start(project,session,data,generated=folder)
         if action=="probe":
             test=peripherals.probe(spec,data)
             return serials.verify(project,session,dict(data,mode="probe",target=spec["target"]),test)

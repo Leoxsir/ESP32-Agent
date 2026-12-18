@@ -132,11 +132,11 @@ class NativeIDF:
                 self.detect(self.paths())
             info,argv,env=self.sdk
             target,kind,action=(data.get(k) for k in ("target","kind","action"))
-            if target not in info["targets"] or kind not in ("firmware","bringup","peripherals") or action not in ("build","flash"):
+            if target not in info["targets"] or kind not in ("firmware","bringup","peripherals","product") or action not in ("build","flash"):
                 raise ValueError("无效的芯片、固件来源或操作")
             source=(resource_root()/"examples/bringup" if kind=="bringup"
                     else self.projects.inside(project,"firmware"))
-            if kind=="peripherals":
+            if kind in ("peripherals","product"):
                 if generated is None:
                     raise ValueError("请从当前审核方案生成外设固件")
                 source=generated

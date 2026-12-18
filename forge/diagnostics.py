@@ -79,6 +79,13 @@ def diagnose(snapshot, design, source):
         findings.append(f"{title}（本连接命中 {count} 行） · {advice}")
     if not snapshot["connected"]:
         findings.append("串口已中断，检查端口是否重新枚举。")
+    product=bench.get("product")
+    if product:
+        notes_label="业务固件单独生成，当前编辑器文件可能与已烧录固件不同。"
+        if product["stale"]:
+            findings.append("周期采集超时，核对串口、轮间等待和设备运行状态。")
+        for slot,rc in product["errors"].items():
+            findings.append(f"通道 {slot} 采集错误 {rc}，请按 product.json 核对接线和器件地址。")
     if bench["stale"]:
         findings.append("超过 3 秒没有自检遥测，检查复位记录、串口参数及固件类型。")
     if design.get("approved") and bench["sample"]:
@@ -91,6 +98,8 @@ def diagnose(snapshot, design, source):
     if test and test["status"] == "failed":
         if test["checks"].get("chip") is False:
             findings.append("应答芯片与自检目标不一致，核对板上型号和编译目标。")
+        elif test["mode"] == "product":
+            findings.append("采集验证失败，核对配置标识、外设地址和串口错误帧，检查各通道接线。")
         elif test["mode"] == "probe":
             findings.append("外设探测失败，核对固件计划、测试条件与错误码，确认接线后复测。")
         elif test["mode"] == "match":
@@ -100,6 +109,8 @@ def diagnose(snapshot, design, source):
         else:
             findings.append("自检应答后验证失败，核对设备信息、序号与复位记录。")
     mapping, notes = pin_checks(design, source["code"])
+    if product:
+        notes.append(notes_label)
     for row in mapping:
         if row["mismatch"]:
             findings.append("第 {line} 行 {macro} 使用 GPIO{actual}，审核网络 {net} 对应 GPIO{expected}，请确认总线与板卡版本。".format(**row))

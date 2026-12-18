@@ -35,6 +35,11 @@ def stage_assets():
             target = stage / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(item, target)
+    for name in ("main.c","inputs.h","client.py"):
+        source=ROOT/"forge/product_client.py" if name=="client.py" else ROOT/"examples/product"/name
+        target=stage/"examples/product"/name
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(source,target)
     index = stage / "projects/demo/sources/index.json"
     index.parent.mkdir(parents=True, exist_ok=True)
     index.write_text("[]\n", encoding="utf-8")

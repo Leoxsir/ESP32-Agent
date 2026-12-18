@@ -31,7 +31,7 @@
     <div class="composer-meta"><span id="activity-label">对话与产物自动保存在本机</span><span>Ctrl / ⌘ ↵ 发送</span></div>
   </section>
   <section class="terminal-panel" aria-label="终端与串口">
-    <header class="terminal-header"><div class="tabs"><button class="tab active" id="terminal-tab">终端</button><button class="tab" id="serial-tab">串口监视器</button><button id="idf-open" class="tab">ESP-IDF</button><button class="tab" id="peripheral-open">外设验收</button></div><div class="terminal-actions"><span id="terminal-cwd" title="命令在当前项目目录执行"></span><button id="terminal-stop" class="icon-button" title="停止命令" hidden>■</button><button id="terminal-clear" class="icon-button" title="清空视图">⌫</button><button id="terminal-toggle" class="icon-button" title="折叠终端">⌄</button></div></header>
+    <header class="terminal-header"><div class="tabs"><button class="tab active" id="terminal-tab">终端</button><button class="tab" id="serial-tab">串口监视器</button><button id="idf-open" class="tab">ESP-IDF</button><button class="tab" id="peripheral-open">外设验收</button><button class="tab" id="product-open">业务固件</button></div><div class="terminal-actions"><span id="terminal-cwd" title="命令在当前项目目录执行"></span><button id="terminal-stop" class="icon-button" title="停止命令" hidden>■</button><button id="terminal-clear" class="icon-button" title="清空视图">⌫</button><button id="terminal-toggle" class="icon-button" title="折叠终端">⌄</button></div></header>
     <div id="terminal-body"><div id="serial-toolbar" class="serial-toolbar" hidden><select id="serial-port" aria-label="COM 端口"><option value="SIM0">SIM0 · 模拟串口</option></select><select id="serial-baud" aria-label="波特率"><option>115200</option><option>9600</option><option>230400</option><option>460800</option></select><button id="serial-refresh" class="icon-button" title="刷新 COM 端口">↻</button><button id="serial-connect" class="small-button" title="打开实物串口可能触发设备复位">连接</button><button class="small-button" id="bench-open" disabled>功能验证</button><button class="small-button" id="diagnose" disabled>诊断</button><span id="serial-note">未连接</span></div>
     <div id="bench-strip" hidden><span id="bench-live"></span><strong id="bench-status" role="status"></strong></div><pre id="terminal-output" class="terminal-output">终端就绪。输入命令后按 Enter 执行。
 </pre><div class="terminal-input-row"><span id="terminal-prompt">❯</span><input id="terminal-input" aria-label="终端命令" placeholder="在项目目录运行命令…" autocomplete="off"><button id="terminal-run" class="icon-button" title="执行">↵</button></div></div>
@@ -54,6 +54,23 @@
   </section>
 </aside>
 </div>
+<dialog id="product-dialog">
+  <header><h2>业务固件 · 周期采集</h2><button data-close="product-dialog" class="icon-button">×</button></header>
+  <p id="product-context"></p>
+  <p>仅勾选已核对实际接线的输入。烧录后上电自动采集，未勾选的器件不会生成业务驱动。</p>
+  <div id="product-channels"></div>
+  <label>默认轮间等待（毫秒）<input type="number" min="1000" max="60000" id="product-period" value="2000"></label>
+  <footer><button id="product-source" class="small-button">归档源码与上位机</button><button id="product-build" class="small-button primary">ESP-IDF 编译与下载</button></footer>
+  <section id="product-control">
+    <strong>已烧录板卡 · 115200</strong>
+    <p>使用与固件相同的通道和默认参数。临时调整重启后失效。</p>
+    <button class="small-button" id="product-sample">采集并验证一轮</button>
+    <input id="product-delay" type="number" min="1000" max="60000" value="3000" aria-label="临时轮间等待毫秒">
+    <button class="small-button" id="product-set">临时调整（毫秒）</button>
+    <pre id="product-live" role="status"></pre>
+  </section>
+  <p id="product-message" role="status"></p>
+</dialog>
 <dialog id="peripheral-dialog">
   <header><h2>外设验收</h2><button data-close="peripheral-dialog" class="icon-button">×</button></header>
   <p id="peripheral-summary"></p>
@@ -73,7 +90,7 @@
     <button id="idf-detect" class="small-button">检测环境与支持的芯片</button>
     <div class="idf-pair">
       <label>目标芯片<select id="idf-target"></select></label>
-      <label>固件来源<select id="idf-kind"><option value="firmware">当前项目 · firmware</option><option value="bringup">板卡自检 · 不驱动外设</option><option value="peripherals">外设验收 · 已审核设计</option></select></label>
+      <label>固件来源<select id="idf-kind"><option value="firmware">当前项目 · firmware</option><option value="bringup">板卡自检 · 不驱动外设</option><option value="peripherals">外设验收 · 已审核设计</option><option value="product">业务固件 · 周期采集</option></select></label>
     </div>
     <p id="idf-build-info"></p>
     <label>烧录端口<select id="idf-port"></select></label>

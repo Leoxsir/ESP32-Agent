@@ -15,7 +15,7 @@
 | 对比固件节拍 | 打开 [默认工程](projects/demo/firmware/main/main.c) 和 [环境采集工程](projects/p_20261102_164521_328f11/firmware/main/main.c) | 示例循环延时分别为 1000 ms 和 500 ms，遥测内容为运行时间 |
 | 验证上位机 | 运行 [协议检查](projects/demo/host/check_contract.py) 与 [离线回放](projects/demo/host/monitor.py) | 查看帧类型、序号、时间戳和异常输入处理 |
 
-**当前设计边界**　三次审核后可手动触发嘉立创单页原理图生成、网表回读、有限网名纠错和原理图 DRC。另行授权后可生成[独立 PCB 顶层初排](docs/integrations.md#pcb-placement)，重开核对板框、器件和焊盘。可选[双层自动布线与铺地](docs/integrations.md#pcb-routing)，生成[生产前预审报告](docs/integrations.md#pcb-preflight)，也可[自动比较多组布局与布线](docs/integrations.md#pcb-optimize)。源文件格式与时钟回流检查仍有未通过项。可用[ESP-IDF 编译、下载与串口验证](docs/workbench.md#idf-debug)调试已有板卡，通过[板卡诊断与复测](docs/workbench.md#board-diagnostics)对照串口异常、已审核网络和固件引脚。可在三次审核后[生成外设测试固件和验收报告](docs/workbench.md#peripheral-tests)。尚未完成实板烧录。示例工程中的 [硬件规格](projects/demo/hardware/design_spec.json) 保留待定字段，不能据此投板。
+**当前设计边界**　三次审核后可手动触发嘉立创单页原理图生成、网表回读、有限网名纠错和原理图 DRC。另行授权后可生成[独立 PCB 顶层初排](docs/integrations.md#pcb-placement)，重开核对板框、器件和焊盘。可选[双层自动布线与铺地](docs/integrations.md#pcb-routing)，生成[生产前预审报告](docs/integrations.md#pcb-preflight)，也可[自动比较多组布局与布线](docs/integrations.md#pcb-optimize)。源文件格式与时钟回流检查仍有未通过项。可用[ESP-IDF 编译、下载与串口验证](docs/workbench.md#idf-debug)调试已有板卡，通过[板卡诊断与复测](docs/workbench.md#board-diagnostics)对照串口异常、已审核网络和固件引脚。可在三次审核后[生成外设测试固件和验收报告](docs/workbench.md#peripheral-tests)，再为已适配的输入[生成周期采集应用和上位机](docs/workbench.md#product-firmware)。尚未完成实板烧录。示例工程中的 [硬件规格](projects/demo/hardware/design_spec.json) 保留待定字段，不能据此投板。
 
 ## 目标与验收
 
@@ -220,6 +220,8 @@ python3 projects/demo/host/monitor.py
 同步约定见 [AGENTS.md](AGENTS.md)。本机 Codex 通过 GitHub 连接器同步，提交说明中的 `Local-Commit` 对应原始本地提交，发布前逐一比对文件树摘要，克隆仓库不会自动启用后台同步。运行数据、导入资料与打包结果留在本机。遇到远端分叉、验证失败或凭据不可用时暂停推送，保留本地改动。
 
 ### 近期更新
+
+- **2026-12-17**　第十六阶段加入[周期采集业务固件](docs/workbench.md#product-firmware)。支持 SHT3x、按键、ADC 通道配置、FreeRTOS 采集任务、串口调参、错误恢复提示和独立 Python 上位机。149 项测试通过，11 个 ESP32 目标完成合成配置编译，串口交互使用伪串口，尚未实板验证。
 
 - **2026-12-17**　第十五阶段加入[外设验收](docs/workbench.md#peripheral-tests)。由审核方案生成独立 ESP-IDF 工程和逐项清单，支持 SHT3x 温湿度及 CRC、BME280 身份、I²C 地址、按键、LED、ADC、UART 和 SPI 回环。探测结果和人工判定分别归档。142 项测试通过，11 个目标完成合成测试表编译，未实板验证。
 

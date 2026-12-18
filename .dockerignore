@@ -36,3 +36,14 @@ projects/demo/sources/
 
 **/.env*
 projects/demo/hardware/eda/
+
+!examples/
+!examples/bringup/
+!examples/bringup/CMakeLists.txt
+!examples/bringup/main/
+!examples/bringup/main/main.c
+!examples/bringup/main/CMakeLists.txt
+!examples/bringup/main/probes.h.in
+!examples/product/
+!examples/product/main.c
+!examples/product/inputs.h
