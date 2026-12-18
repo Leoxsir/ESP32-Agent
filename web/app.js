@@ -159,11 +159,16 @@ function renderRun(run,feedback,revisionStage){
     const c=run.results.circuit;
     card.append(node('p','C1 已导入 · 仅用于工程验证，未获正式批准'));
     const details=node('details');
-    details.append(node('summary','待复核事项与资料缺口'),node('pre',[...c.deliverable.blocking_items,...c.validation.errors].join('\n')));
-    const draw=node('button','个人云端测试 / 查看结果','small-button primary');
+    details.append(node('summary','导入时的待复核事项与资料缺口'),node('pre',[...c.deliverable.blocking_items,...c.validation.errors].join('\n')));
+    const draw=node('button','云端绘图 / 原始报告','small-button primary');
     draw.disabled=state.busy;
     draw.onclick=()=>drawProject(run).catch(showError);
-    card.append(details,draw);
+    const sources=node('button','核对原厂资料','small-button');
+    sources.onclick=()=>checkSources(run).catch(showError);
+    const fix=node('button','修订名称 / 复核报告','small-button');
+    fix.onclick=()=>drawProject(run,true).catch(showError);
+    sources.disabled=fix.disabled=state.busy;
+    card.append(details,draw,sources,fix);
     return card;
   }
   if(run.status==='completed'){card.append(node('p',run.completion_boundary==='approved_for_schematic_only'?'三次审核完成，可进入后续原理图设计。':'本次工作流已完成，产物已按时间归档。'));
@@ -300,13 +305,36 @@ async function placeBoard(run,board,route,optimize){
     modal('document-dialog');
   }finally{setBusy(false);await refreshConversation(true);}
 }
-async function drawProject(run){
+function showSources(body,r){
+  body.append(node('p','补充资料后仍有 '+r.missing_refs+' 个位号缺少原厂引用，正式审核保持待处理。'));
+  for(const part of r.added)body.append(node('p',part.refs.join('、')+' · '+part.mpn+' · '+Object.values(part.specs).join(' / ')));
+  const pending=node('details');
+  pending.append(node('summary','查看未覆盖料号'));
+  for(const part of r.pending)pending.append(node('p',part.refs.join('、')+' · '+part.mpn+' · '+part.reason));
+  const file=node('button','下载补充草案及校验结果','small-button');
+  file.onclick=()=>downloadFile({path:r.directory+'/supplemented.json',name:'supplemented.json'}).catch(showError);
+  body.append(pending,file);
+}
+async function checkSources(run){
+  if(state.busy||run.id!==state.run?.id||run.project!==state.project)return;
+  if(!confirm('向三星原厂产品页查询支持的电容型号，将网页和摘录归档到本项目。继续吗？'))return;
+  clearError();setBusy(true,'正在核对原厂规格…');
+  try{
+    const r=await api('/api/runs/'+run.id+'/supplement',{project:run.project,revision:run.revision});
+    if(state.project!==run.project||state.run?.id!==run.id)return;
+    $('#document-title').textContent='C1 · 厂商资料核对';
+    const body=$('#document-body');body.replaceChildren();showSources(body,r);
+    modal('document-dialog');
+  }finally{setBusy(false);await refreshConversation(true);}
+}
+async function drawProject(run,refine=false){
   if(state.busy||run.id!==state.run?.id||run.project!==state.project)return;
   const cloud=run.workflow==='environment-c1-test';
-  if(!confirm(cloud?'首次运行将把器件、参数和连接关系写入嘉立创个人云端独立测试工程，保存后重新打开并核对网表。已有报告只读。继续吗？':'检查版本 '+run.revision+' 的批准记录并向嘉立创库查询料号。首次执行将新建工程并运行规则检查。若连续三次核实本次写入的网名错误，最多重建 8 根本次生成的导线一次。已有结果仅显示存档。继续吗？'))return;
+  if(refine&&!confirm('首次复核会查询尚未归档的三星电容资料，在本次嘉立创个人云端测试工程内恢复最多 8 个器件的库名称模板，保存后独立复读。已有修订报告只读。继续吗？'))return;
+  if(!refine&&!confirm(cloud?'首次运行将把器件、参数和连接关系写入嘉立创个人云端独立测试工程，保存后重新打开并核对网表。已有报告只读。继续吗？':'检查版本 '+run.revision+' 的批准记录并向嘉立创库查询料号。首次执行将新建工程并运行规则检查。若连续三次核实本次写入的网名错误，最多重建 8 根本次生成的导线一次。已有结果仅显示存档。继续吗？'))return;
   clearError();setBusy(true,'正在核对器件并生成原理图，请勿关闭客户端…');
   try{
-    const r=await api('/api/runs/'+run.id+'/draw',{project:run.project,revision:run.revision,cloud});
+    const r=await api('/api/runs/'+run.id+(refine?'/refine':'/draw'),{project:run.project,revision:run.revision,cloud});
     if(state.project!==run.project||state.run?.id!==run.id)return;
     const response=await fetch(projectURL('download')+'?path='+encodeURIComponent(r.directory+'/preview.png'),{headers:{'X-Forge-Token':token}});
     if(!response.ok)throw new Error('预览读取失败，请查看项目内的绘图报告');
@@ -332,7 +360,7 @@ async function drawProject(run){
       const l=r.layout;
       body.append(node('p',l.frames?l.frames+' 个功能区 · '+l.labels+' 条参数标注 · '+l.flags+' 个电源与地符号 · '+l.links+' 段母线 · '+l.traces+' 条同网直连':'功能区无法放入单页，已采用紧凑布局。'));
     }
-    if(r.overlap)body.append(node('p','器件边界检查 · 已查 '+r.overlap.checked+' 个 · 重叠 '+r.overlap.collisions+' 对 · 未查 '+r.overlap.unchecked+' 个'));
+    if(r.overlap)body.append(node('p',(refine?'修订前':'')+'器件边界检查 · 已查 '+r.overlap.checked+' 个 · 重叠 '+r.overlap.collisions+' 对 · 未查 '+r.overlap.unchecked+' 个'));
     if(r.repair_count)body.append(node('p','尝试重建 '+r.repair_count+' 根导线，详见 verification.json。'));
     if(drc?.reason)body.append(node('p',drc.reason));
     if(drc?.rules)for(const [rule,count] of Object.entries(drc.rules))body.append(node('p',rule+' × '+count));
@@ -340,14 +368,21 @@ async function drawProject(run){
     if(r.format_summary?.warning)body.append(node('p','源文件检查有 '+r.format_summary.warning+' 条警告，详见 format.json。'));
     if(r.errors.length)body.append(node('pre',r.errors.join('\n')));
     if(r.cloud){
-      if(r.recovery)body.append(node("p",r.recovery));
+      if(!refine&&r.recovery)body.append(node("p",r.recovery));
       body.append(node('p','个人云端测试 · 重开工程网表'+(r.reopened.matched?'一致':'不一致')+' · 未运行本地源文件格式检查'));
       if(r.reopened.errors.length)body.append(node('pre',r.reopened.errors.join('\n')));
     }
-    const files=['netlist.json','comparison.json',r.cloud?'reopened.json':'format.json','preview.png'];
-    if(r.layout)files.push('sheet.json','layout.json','overlap.json');
-    if(drc)files.push('verification.json','drc.json');
-    if(r.repair_count)files.push('before-repair.json');
+    if(refine){
+      $('#document-title').textContent=r.verified?'名称修订 · 独立复读与 DRC 通过':'名称修订 · 仍需检查';
+      body.append(node('p',r.only_names_changed?'网表仅名称发生变化':'网表出现预期之外的差异'));
+      for(const c of r.changes)body.append(node('p',c.ref+' · '+c.before+' → '+c.after));
+      showSources(body,{...r.sources,directory:r.directory});
+    }
+    const files=refine?['report.json','changes.json','before-drc.json','drc.json','reopened.json','preview.png']:
+      ['netlist.json','comparison.json',r.cloud?'reopened.json':'format.json','preview.png'];
+    if(!refine&&r.layout)files.push('sheet.json','layout.json','overlap.json');
+    if(!refine&&drc)files.push('verification.json','drc.json');
+    if(!refine&&r.repair_count)files.push('before-repair.json');
     for(const file of files){
       const b=node('button','下载 '+file,'small-button');
       b.onclick=()=>downloadFile({path:r.directory+'/'+file,name:file}).catch(showError);body.append(b);

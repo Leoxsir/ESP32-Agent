@@ -28,7 +28,8 @@ def editor(cli):
 
     def invoke(operation, data):
         source = ("const input=" + json.dumps(data, allow_nan=False) + ";\n" + operation).encode()
-        return eda.call(cli, "invoke", "--session", str(sid), "--code-file", "-", source=source)
+        value = eda.call(cli, "invoke", "--session", str(sid), "--code-file", "-", source=source)
+        return json.loads(value) if operation == api.EXPORT else value
 
     try:
         yield invoke
@@ -326,11 +327,25 @@ def generate(circuit, out, name, *, cloud=False):
                 format_summary=check.get("summary", {}))
 
 
+def reopen_saved(invoke, pid):
+    """The online client may still be closing the previous project session."""
+    for attempt in range(3):
+        try:
+            if invoke(api.OPEN, pid) is True:
+                return True
+        except RuntimeError as exc:
+            if "新工程打开失败" not in str(exc) or attempt == 2:
+                raise
+        if attempt < 2:
+            time.sleep(1 + attempt)
+    return False
+
+
 def read_cloud(cli, circuit, out, ctx, region, report):
     """Read an existing page in a fresh session. Never initialize a missing sheet."""
     pid = report["projectId"]
     with editor(cli) as reopen:
-        if (pid != ctx["page"]["projectId"] or reopen(api.OPEN, pid) is not True
+        if (pid != ctx["page"]["projectId"] or not reopen_saved(reopen, pid)
                 or reopen(api.READ_PAGE, ctx) is not True):
             raise RuntimeError("重新打开云端工程时图页不一致")
         saved = reopen(api.EXPORT, ctx)

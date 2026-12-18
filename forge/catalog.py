@@ -46,7 +46,7 @@ return {items,skipped,more:!exact&&candidates.length===5};
 """
 
 
-def register(root, kind, title, url, raw, chunks):
+def register(root, kind, title, url, raw, chunks, *, publisher_page=False):
     """Keep original bytes and searchable excerpts together, de-duplicated by source and content."""
     root = Path(root).resolve()
     workspace = root.parent.parent
@@ -61,6 +61,10 @@ def register(root, kind, title, url, raw, chunks):
         records = json.loads(index.read_text(encoding="utf-8")) if index.exists() else []
         previous = [r for r in records if r.get("source_key") == key]
         filename = key + (".pdf" if kind == "manufacturer" else ".json")
+        if publisher_page:
+            if kind != "manufacturer":
+                raise ValueError("网页摘录需要厂商来源")
+            filename = key + ".html"
         original = folder/filename
         if not previous and not original.exists():
             with original.open("xb") as stream:
@@ -90,7 +94,8 @@ def register(root, kind, title, url, raw, chunks):
             added.append(dict(id=ident, title=title, url=url, kind=kind, locator=locator,
                               path="sources/"+target.name, sha256=hashlib.sha256(data).hexdigest(),
                               retrieved_at=now(), source_key=key, original="sources/"+filename,
-                              original_sha256=digest, provenance="eda_catalog" if kind == "lcsc" else "publisher_pdf"))
+                              original_sha256=digest, provenance="publisher_html" if publisher_page else (
+                                  "eda_catalog" if kind == "lcsc" else "publisher_pdf")))
         if not added:
             raise ValueError("没有可索引的资料")
         write_json(index, records+added)

@@ -167,7 +167,9 @@ EXPORT = COMMON + r"""
 const tab=await eda.dmt_EditorControl.openDocument(doc);
 if (!tab || !await eda.dmt_EditorControl.waitForDocumentReady(tab,15000)) throw Error("图页未就绪");
 if (!(await eda.sch_Document.waitForAllDocsConsistent({timeoutMs:20000})).ok) throw Error("画布未同步");
-return JSON.parse(await eda.sch_Netlist.getNetlist("JLCEDA"));
+// Keep non-ASCII text intact across CLI stdout chunk boundaries.
+const n=JSON.parse(await eda.sch_Netlist.getNetlist("JLCEDA"));
+return JSON.stringify(n).replace(/[^ -~]/g,c=>String.fromCharCode(92)+"u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
 """
 
 PREVIEW = COMMON + r"""
@@ -242,4 +244,52 @@ for(const c of all.filter(c=>c.designator)){
 return {nc,flags:all.filter(c=>c.net).length,
   frames:(await eda.sch_PrimitiveRectangle.getAll()).length,
   texts:(await eda.sch_PrimitiveText.getAll()).length};
+"""
+
+# Existing test projects must never enter PAGE, which can initialize a board.
+TRIAL_PAGE = r"""
+if(!await eda.dmt_Project.waitForReady(input.id,12000))throw Error("工程未就绪");
+const p=await eda.dmt_Project.getCurrentProjectInfo();
+const s=await eda.dmt_Schematic.getAllSchematicsInfo();
+if(p?.uuid!==input.id || p.friendlyName!==input.name || s.length!==1 ||
+   s[0].parentProjectUuid!==input.id || s[0].page?.length!==1)throw Error("测试工程身份不符");
+return {projectId:input.id,schematicName:s[0].name,pageName:s[0].page[0].name,doc:s[0].page[0].uuid};
+"""
+
+NAME_SOURCE = r"""
+const d=await eda.lib_Device.getByLcscIds(input.LCSC);
+const props=d?.otherProperty;
+if(d?.uuid!==input.DeviceUUID || d.symbol?.uuid!==input.SymbolUUID ||
+   d.footprint?.uuid!==input.FootprintUUID || props?.["Supplier Part"]!==input.LCSC ||
+   props["Manufacturer Part"]!==input.MPN)throw Error("实时器件与快照不符");
+return {name:d.name,template:props.Name,value:props.Value};
+"""
+
+SET_NAMES = COMMON + r"""
+if(p.friendlyName!==input.projectName)throw Error("测试工程名称不符");
+const all=await eda.sch_PrimitiveComponent.getAll();
+for(const w of input.changes){
+  const c=all.find(c=>c.primitiveId===w.id);
+  if(!c || c.designator!==w.ref || c.name!==w.before || c.supplierId!==w.lcsc ||
+     c.manufacturerId!==w.mpn || !["={Value}","={Manufacturer Part}"].includes(w.after))
+    throw Error(w.ref+" 属性已变更");
+}
+const done=[];
+try{
+  for(const w of input.changes){
+    if(!await eda.sch_PrimitiveComponent.modify(w.id,{name:w.after}))throw Error(w.ref+" 修改未确认");
+    done.push(w);
+  }
+  if(!(await eda.sch_Document.waitForAllDocsConsistent({timeoutMs:20000})).ok)throw Error("画布未同步");
+  const issues=await eda.sch_Drc.check(true,false,true);
+  if(!Array.isArray(issues)||issues.length)throw Error("规则检查仍有问题");
+  if(!await eda.sch_Document.save())throw Error("未确认保存");
+  return true;
+}catch(e){
+  for(const w of done.reverse()){
+    if(!await eda.sch_PrimitiveComponent.modify(w.id,{name:w.before}))throw Error("恢复名称失败，请检查测试工程");
+  }
+  if(!await eda.sch_Document.save())throw Error("恢复保存失败，请检查测试工程");
+  throw Error("已请求恢复名称，需复核："+String(e));
+}
 """

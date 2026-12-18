@@ -403,12 +403,18 @@ def create_server(root, port=8765):
                 elif len(parts)==4 and parts[:2]==['api','runs']:
                     run_id,action=parts[2:]
                     run=engine.store.project_run(run_id, data.get('project'))
-                    if action in ('draw','pcb','route','optimize'):
+                    if action in ('draw','pcb','route','optimize','refine','supplement'):
                         from .pcb import create
                         from .drawing import draw
                         reserve(run_id)
                         try:
                             args = (engine, run['project'], run_id, data.get('revision'))
+                            if action in ('refine','supplement'):
+                                from .refinement import refine
+                                if action == 'refine' and data.get('cloud') is not True:
+                                    raise ValueError('请先确认独立测试工程名称修订')
+                                self.send_data(refine(*args, sources_only=action=='supplement'))
+                                return
                             self.send_data(draw(*args, cloud=data.get('cloud') is True) if action=='draw' else create(*args, data.get('board'), route=action=='route', optimize=action=='optimize'))
                         finally:
                             with guard:
